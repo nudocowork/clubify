@@ -2241,10 +2241,23 @@ export class HotmartService {
       isFirstPayment: !tenant.currentPeriodEnd || primerCobroTrasPrueba,
       saleDate: lastChargeAt ?? new Date(),
     });
+    // PRUEBA GRATIS = TRIAL, no cliente que paga (auditoría 2026-12-02).
+    // Antes la compra de $0 marcaba el negocio ACTIVE, con fecha de cobro y
+    // período, y le BORRABA la prueba: FLAME BURGER, Licorera 27° y Clínica del
+    // Celular salían como clientes activos sin haber pagado nunca, y cuando el
+    // primer cobro real falló seguían activos. Ahora queda en TRIAL hasta el
+    // cobro de verdad, sin `lastChargeAt` ni `currentPeriodEnd` (el cron de
+    // pruebas vencidas solo mira las que no tienen período). Si Hotmart cobra,
+    // el siguiente aviso lo activa por el camino normal; si no, el cron lo
+    // suspende como prueba vencida. Un día de margen sobre la fecha de Hotmart
+    // para que el cron no le gane al aviso del cobro.
+    const finDePrueba = esPrueba
+      ? new Date((nextCharge ?? new Date(Date.now() + 30 * 86_400_000)).getTime() + 86_400_000)
+      : null;
     await this.prisma.tenant.update({
       where: { id: tenant.id },
       data: {
-        status: 'ACTIVE',
+        status: esPrueba ? 'TRIAL' : 'ACTIVE',
         // Periodicidad derivada del plan de Hotmart cuando el alta la dejó en
         // null (ver comentario arriba). Va en el mismo update que el resto para
         // que la fecha de cobro y el canónico de la comisión queden coherentes
@@ -2265,8 +2278,14 @@ export class HotmartService {
           : {}),
         // Solo update si Hotmart mandó la fecha O si es primer pago
         // (fallback) — en renovaciones sin date_next_charge preservamos.
-        ...(nextCharge ? { currentPeriodEnd: nextCharge } : {}),
-        lastChargeAt,
+        ...(esPrueba
+          ? { currentPeriodEnd: null }
+          : nextCharge
+            ? { currentPeriodEnd: nextCharge }
+            : {}),
+        // La prueba no es un cobro: sin fecha de cobro (la regla de
+        // «suspendido trial» la usa para saber que nunca pagó).
+        ...(esPrueba ? {} : { lastChargeAt }),
         // PDF Soft 10 + FIX 2026-08-14 (R1/Fable): fecha REAL de compra — se
         // fija UNA sola vez y SOLO en la 1ª compra real. Usa la fecha aprobada
         // de Hotmart (lastChargeAt = approved_date). Es la base de la 1ª
@@ -2279,7 +2298,7 @@ export class HotmartService {
         //   currentPeriodEnd previo = misma señal que el fallback de arriba);
         //   en renovaciones de legacy dejamos purchasedAt en null para que el
         //   backfill le ponga la fecha correcta, en vez de corromperla.
-        ...(planForBase?.purchasedAt || tenant.currentPeriodEnd
+        ...(esPrueba || planForBase?.purchasedAt || tenant.currentPeriodEnd
           ? {}
           : { purchasedAt: lastChargeAt }),
         hotmartSubscriberCode: subscriberCode ?? tenant.hotmartSubscriberCode,
@@ -2298,8 +2317,11 @@ export class HotmartService {
         // 2026-06-06: el trial termina cuando hay pago confirmado. Limpiamos
         // trialEndsAt para que el dashboard no muestre "Trial: X días
         // restantes" junto con el plan pagado. trialStartedAt y trialSource
-        // se preservan para analytics de conversión.
-        trialEndsAt: null,
+        // se preservan para analytics de conversión. En la prueba gratis es al
+        // revés: ahí empieza la prueba.
+        ...(esPrueba
+          ? { trialEndsAt: finDePrueba, ...(alreadyConfirmedTx ? {} : { trialStartedAt: new Date() }) }
+          : { trialEndsAt: null }),
         // Reset de tracking de notificaciones para el nuevo ciclo.
         //
         // Tienen que ser los SEIS. Faltaban los tres pre-avisos, así que un
@@ -2319,7 +2341,7 @@ export class HotmartService {
     // negocios, pero el webhook solo movía al que lleva el código. Los
     // hermanos se quedaban con la fecha vieja y había que corregirlos a mano
     // (grupo Aldehir, 3 cobros seguidos). Ahora avanzan juntos.
-    if (nextCharge) {
+    if (nextCharge && !esPrueba) {
       await this.propagarCicloAlGrupo(tenant.id, nextCharge).catch((e) =>
         this.logger.warn(
           `propagarCicloAlGrupo tenant=${tenant.id}: ${(e as Error).message}`,

@@ -8,6 +8,43 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-02 (209) — Auditoría de estados: pruebas gratis, devoluciones viejas, «suspendido trial» y La Burguesía
+
+**Código sin desplegar (solo backend). Datos de producción YA corregidos.**
+
+Pedido: Software Clubify (18), página 1. La auditoría se hizo sobre todos los negocios (solo lectura) y salieron tres causas.
+
+1. **Prueba gratis de Hotmart = cliente que paga (bug activo).**
+   - La compra de $0 (planes «… 30 días gratis») no generaba ingreso ni comisión, pero el negocio quedaba ACTIVE, con `lastChargeAt`, `purchasedAt` y `currentPeriodEnd`, y se le borraba `trialEndsAt`.
+   - Afectados: FLAME BURGER (activo; el primer cobro real falló el 29 y el 30 de noviembre), Licorera 27° y Clínica del Celular La 33.
+   - **Arreglo:** `activatePurchase` (`hotmart.service.ts`) deja la prueba en TRIAL, con `trialEndsAt` = fecha del cobro de Hotmart + 1 día, sin fecha de cobro ni período, y sin propagar al grupo. El cobro real la activa por el camino normal; si no llega, el cron la suspende como PRUEBA_VENCIDA.
+2. **«Suspendido trial» exigía no tener período ni fecha de prueba.** El alta del Onboarding pone un período sin cobro, así que Limorada, Cucuruccio e Inoxalum salían como suspendidos normales.
+   - **Regla nueva** (`common/estado-comercial.ts`, Javier: «si no llegó por Hotmart o se registró manual debe ser trial»): suspendido sin `lastChargeAt` = SUSPENDIDO_TRIAL.
+   - Medido: de los 20 suspendidos sin `lastChargeAt`, ninguno tiene cobros. Se cambió el test que fijaba la regla vieja y se añadió el caso Limorada.
+3. **Devoluciones de antes del 23-nov.** Essentrix (reembolso 15-sep) y Dinorolls (18-oct) seguían ACTIVE, con el período que les daba el cobro devuelto (hasta 15-dic y 18-ene). Desde el 23-nov una devolución ya cancela y desconecta (`aplicarDevolucion` + `registrarCancelacion`), así que se arreglaron solo los datos.
+
+**Datos corregidos en producción** (script con simulación previa, sin avisos, cada cambio en AuditLog `tenant.correccion_auditoria`):
+
+- Essentrix y Dinorolls:
+  - → SUSPENDED, DEVOLUCION, `cancelSource` REEMBOLSO;
+  - `lastChargeAt` y `currentPeriodEnd` vuelven al último cobro pagado (15-jun→15-sep y 18-jul→18-oct).
+- FLAME BURGER → SUSPENDED, PRUEBA_VENCIDA, prueba hasta el 29-nov, sin fecha de cobro ni período. Si Hotmart logra cobrarle, el aviso lo reactiva.
+- Licorera 27° y Clínica del Celular: limpiadas la fecha de cobro, la compra y el período; prueba hasta el 27-nov. Clínica pasa de FALTA_DE_PAGO a PRUEBA_VENCIDA.
+- **La Burguesía, cobro 16-sep (HP0693130111):** $150 → $50 MENSUAL, con el mismo desglose que octubre.
+  - El aviso de Hotmart trae la oferta `vkfveas1` (mensual). La causa ya estaba corregida (`cambio-de-plan-hotmart.ts`); este cobro se quedó sin corregir.
+  - Septiembre baja $100 en ventas, y con ello el socio de ese mes.
+  - Se revisaron todos los cobros de Hotmart contra su oferta: era el único.
+  - Ninguno de estos cobros (La Burguesía, Essentrix, Dinorolls) tiene comisiones.
+
+**Hallazgos sin tocar (decide Javier):**
+- Negocios de Clubify ACTIVE sin ningún cobro registrado ni aviso de Hotmart: Olivo Bakery, Moa café, Slata (×2) y Bananas Grill Bar. Puede que se activaran a mano sin pago; si no pagaron, por la regla nueva deberían ser trial.
+- Los de Sellea sin ingreso son normales: pagan con créditos.
+
+Verificado:
+- `tsc` en verde, con `NODE_OPTIONS=--max-old-space-size=6144` (sin eso se queda sin memoria en esta máquina);
+- vitest de estado-comercial, prueba-gratis y cambio-de-plan (20);
+- eslint sin errores.
+
 ## 2026-11-27 (208) — Ficha del cliente: cuánto gastó cada vez que llenó la tarjeta
 
 **Sin desplegar. No hay migración.** Va backend → frontend. Con el backend viejo la lista no aparece y nada se rompe: el campo es opcional.

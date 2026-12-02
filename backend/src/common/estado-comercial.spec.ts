@@ -35,10 +35,19 @@ describe('estadoComercial', () => {
     expect(estadoComercial({ ...base, status: 'SUSPENDED', trialEndsAt: fecha })).toBe('SUSPENDIDO');
   });
 
-  it('un suspendido sin prueba es SUSPENDIDO aunque no tenga cobro registrado', () => {
+  // Cambio de regla (Javier, 2026-12-02): quien nunca pagó es trial, entrara
+  // por donde entrara. Antes este caso era SUSPENDIDO.
+  it('un suspendido que nunca pagó es SUSPENDIDO_TRIAL aunque no tenga fecha de prueba', () => {
     expect(
       estadoComercial({ ...base, status: 'SUSPENDED', lastChargeAt: null, currentPeriodEnd: null }),
-    ).toBe('SUSPENDIDO');
+    ).toBe('SUSPENDIDO_TRIAL');
+  });
+
+  // Limorada: el alta le puso período (10-nov) sin que hubiera cobro.
+  it('un período puesto por el alta, sin cobro, no lo vuelve moroso', () => {
+    expect(
+      estadoComercial({ ...base, status: 'SUSPENDED', trialEndsAt: fecha, lastChargeAt: null, currentPeriodEnd: fecha }),
+    ).toBe('SUSPENDIDO_TRIAL');
   });
 
   it('activo y trial se leen tal cual', () => {

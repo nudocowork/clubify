@@ -32,9 +32,16 @@ export function estadoComercial(t: DatosDeEstadoComercial): EstadoComercial {
   if (t.canceledAt) return 'CANCELADO';
   if (t.status === 'ACTIVE') return 'ACTIVO';
   if (t.status === 'TRIAL') return 'TRIAL';
-  // Suspendido sin ningún ciclo pagado detrás: se le acabó la prueba. Un cobro
-  // o un período en cualquier momento lo hacen moroso, no trial: `trialEndsAt`
-  // solo no basta, porque se queda puesto en quien pagó después de probar.
-  const nuncaPago = !t.lastChargeAt && !t.currentPeriodEnd;
-  return t.trialEndsAt && nuncaPago ? 'SUSPENDIDO_TRIAL' : 'SUSPENDIDO';
+  // Suspendido que NUNCA pagó = prueba que terminó, sea cual sea la puerta
+  // por la que entró (Javier, 2026-12-02: «si no llegó por Hotmart o se
+  // registró manual debe ser trial, es obvio»).
+  //
+  // La señal es `lastChargeAt`: la escriben todos los caminos de un cobro real
+  // (Hotmart, Stripe, Cross, Whop, pago manual, «marcar activo»). Ni
+  // `currentPeriodEnd` ni `trialEndsAt` sirven: el alta del Onboarding pone un
+  // período sin que haya cobro (Limorada, Cucuruccio, Inoxalum salían como
+  // suspendidos normales) y hay altas sin fecha de prueba. Medido el
+  // 2026-12-02: de los 20 suspendidos sin `lastChargeAt`, ninguno tiene un
+  // cobro registrado.
+  return t.lastChargeAt ? 'SUSPENDIDO' : 'SUSPENDIDO_TRIAL';
 }
