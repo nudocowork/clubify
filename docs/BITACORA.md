@@ -17975,3 +17975,20 @@ Lo que **faltaba**, y era lo importante:
 Verificado en producción: `?sede=` con una sede inexistente devuelve los mismos
 188 productos del menú principal — un QR mal impreso no deja al cliente con una
 pantalla vacía.
+
+## 2026-12-02 (211) — Noviembre cruzado con el extracto de Hotmart
+
+**Solo lectura: no se cambió ningún dato.**
+
+- El extracto de Hotmart de noviembre (26 cobros aprobados) se cruzó contra `IncomeRecord`, `HotmartWebhookEvent` y Comisiones.
+- **Los 26 están en Contabilidad, cada uno con su aviso.** No hay ningún ingreso de Hotmart de noviembre que no esté en el extracto.
+- Sin comisión y es correcto:
+  - El Tiros: venta directa al 0 %.
+  - Cevichería Marea Místika: cobro del grupo, sin afiliado.
+  - Altieri: $16,84, categoría OTRO.
+  - Hydor Coffee House: pagó el 2-nov, canceló en Hotmart el 30-nov y se suspendió al vencer el 2-dic. También es correcto.
+- **Cupón activo:** el extracto trae un cupón «Plan trimestral 50% off» (oferta `lbzv79oc`) en dos ventas.
+  - **TABÚ CLUB** (10-nov, se volvió a suscribir) y **Alaska** (29-nov): Hotmart cobró 78,36 USD.
+  - Contabilidad registra $150 y la comisión de Tabú sale sobre 150, según la regla «sin cupones: base = plan pactado».
+  - Las ventas de noviembre quedan unos $150 por encima del dinero cobrado. Decide Javier si se registran a $75.
+- Siguen abiertos: Alaska sin afiliado (en el extracto tampoco trae código), Martha Zapata sin cuenta (sck TAFMPWK5).
