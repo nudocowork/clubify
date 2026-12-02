@@ -26,14 +26,34 @@ export function esCambioDePlanHotmart(args: {
   periodicidadDelPago: string | null | undefined;
   precioActual: number | null | undefined;
   precioDeLaOferta: number | null | undefined;
+  /** true si la periodicidad del pago sale del nombre del plan del aviso
+   *  («Plan Semestral»), no deducida de la oferta. */
+  periodicidadDelNombreDelPlan?: boolean;
 }): boolean {
   const nuevo = (args.codigoNuevo ?? '').trim();
   const anterior = (args.codigoAnterior ?? '').trim();
-  if (!nuevo || !anterior || nuevo === anterior) return false;
-  const r = Number(args.recurrencia);
-  if (Number.isInteger(r) && r > 1) return false;
   const pago = (args.periodicidadDelPago ?? '').toUpperCase();
   if (!pago) return false;
+  // CAMBIO DE PLAN DENTRO DE LA MISMA SUSCRIPCIÓN (Donde Jeank, 30-nov-2026):
+  // Hotmart deja pasar de un plan a otro sin abrir otra suscripción; el cobro
+  // llega con el mismo código, la recurrencia sigue (4) y el plan nuevo en el
+  // aviso («Plan Semestral», oferta 294sm66m). La regla de abajo lo descartaba
+  // por la recurrencia, así que el negocio siguió MENSUAL, el cobro de 250 entró
+  // como 68 y la comisión no salió. Aquí la periodicidad del pago, si se conoce
+  // y es otra, manda. Medido el 2026-12-02: era el único negocio cuyo último
+  // cobro de Hotmart traía otro plan, así que no cambia a nadie más.
+  // Solo si lo dice el NOMBRE del plan en el aviso: deducirlo de la oferta
+  // podría pisar una periodicidad corregida a mano en cada renovación.
+  if (nuevo && anterior && nuevo === anterior) {
+    return (
+      !!args.periodicidadDelNombreDelPlan &&
+      !!args.periodicidadActual &&
+      pago !== args.periodicidadActual.toUpperCase()
+    );
+  }
+  if (!nuevo || !anterior) return false;
+  const r = Number(args.recurrencia);
+  if (Number.isInteger(r) && r > 1) return false;
   if (pago !== (args.periodicidadActual ?? '').toUpperCase()) return true;
   return args.precioDeLaOferta != null && Number(args.precioDeLaOferta) !== Number(args.precioActual ?? NaN);
 }

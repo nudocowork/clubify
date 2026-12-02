@@ -47,6 +47,8 @@ function servicio(opts: {
       findFirst: vi.fn(async ({ where }: any) =>
         comisiones.find((c) => c.externalTxId === where.externalTxId) ?? null,
       ),
+      // Las del mismo referido y mes: deciden la `periodKey` (claveDelPeriodo).
+      findMany: vi.fn(async () => []),
       create: vi.fn(async ({ data }: any) => data),
     },
   };

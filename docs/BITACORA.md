@@ -16,6 +16,50 @@
 - Son campos nuevos y opcionales. TeamClubify los lee si vienen y, si no vienen, no toca lo que ya tiene. El orden de despliegue entre los dos sistemas no importa.
 - **Pendiente:** desplegar el backend (`node scripts/desplegar.cjs backend`). Hasta entonces, la pestaña «Cancelados» de Team Soporte sale vacía.
 
+## 2026-12-02 (210) — Auditoría de noviembre: los 32 cobros, uno por uno
+
+**Código sin desplegar (solo backend). Datos de producción YA corregidos.**
+
+- **Fuente:** los avisos de Hotmart guardados en `HotmartWebhookEvent`, cruzados con Contabilidad (`IncomeRecord`) y Comisiones. Javier dijo que anexaba el historial de Hotmart, pero no llegó: con ese archivo se podría ver si falta algún aviso.
+- **Resultado:** 32 cobros (25 de Hotmart, 4 manuales, 2 de Stripe de Sellea y 1 pago sin cuenta). Tres defectos de código, corregidos.
+- **Comprobado antes de dar algo por error:** las comisiones de los pagos manuales SÍ existen. Van ligadas al mes, no al cobro, así que una búsqueda por `ingresoId` no las ve.
+
+1. **El segundo cobro del mismo mes se quedaba sin comisión (Hotmart).**
+   - Konys y Donde Jeank cobraron el 3 y el 30 de noviembre.
+   - Causa: el camino «legacy» de `generateReferralCommission` (ventas sin vendedor en la cadena) usaba `periodKey = monthKey()` (el mes de HOY). La UNIQUE `(referralUseId, recipientCodeId, periodKey)` rechazaba el segundo y el `P2002` se tragaba como «duplicado».
+   - Ahora usa `claveDelPeriodo` (el día cuando el mes ya está ocupado), como las demás rutas.
+2. **El segundo pago MANUAL del mes se quedaba sin comisión.**
+   - MOTILART pagó el 7 y el 29 de noviembre.
+   - Causa: `backfillCommissionForAssignment` descarta cualquier comisión de los 25 días anteriores. Ese candado es para «marcar pagado», que no prueba un cobro nuevo.
+   - `registerManualPayment` pasa ahora `cobroRegistrado = true`, y la ventana baja a la del mismo cobro (3 días, `MARGEN_MISMO_COBRO_MS`).
+3. **Cambio de plan dentro de la MISMA suscripción no se aplicaba.**
+   - Donde Jeank pasó el 30 de noviembre al «Plan Semestral» (oferta 294sm66m, 250 USD; Hotmart cobró 240,91).
+   - Entró como renovación mensual de $68 y el negocio siguió MENSUAL (la fecha de cobro sí pasó a mayo de 2027).
+   - `esCambioDePlanHotmart` exigía otra suscripción y recurrencia 1. Ahora, con la misma suscripción, es cambio si el NOMBRE del plan del aviso dice otra periodicidad (deducirla de la oferta no basta: podría pisar una corrección hecha a mano).
+   - Medido: era el único negocio cuyo último cobro traía otro plan.
+
+**Datos corregidos** (simulación previa, sin avisos):
+- Comisiones creadas, copiando a quién y con qué % las del primer cobro del mes; nacen PENDING con 15 días de espera:
+  - Konys 30-nov: Nicolás Quintero $5.
+  - MOTILART 29-nov: Santiago Romero $12,50 + Juan Camilo $2,50.
+  - Donde Jeank 30-nov: Nicolás Quintero $25 (10 % de 250).
+- Donde Jeank:
+  - ingreso HP1384076341 → $250 SEMESTRAL UPGRADE, desglose 8,6 % fee / 19 % impuesto como los demás;
+  - negocio → SEMESTRAL a $250.
+
+**Abierto (decide Javier):**
+- **Alaska helados** (nueva, $150, 29-nov): sin afiliado. La compra llegó sin ningún código de Hotmart (`origin` vacío): hay que decir quién la vendió.
+- **dermatocol@gmail.com** (Martha Zapata, $150, 26-nov): pagó y no ha creado la cuenta. Lleva 3 recordatorios. Su `sck` es TAFMPWK5 (Nicolás Quintero), que se le asigna al activar.
+- **La Burguesía, pago manual del 27-nov:** registrado por $68, pero su precio es $50 y la comisión salió sobre 50. ¿Pagan ya el mensual de 68?
+- **Stripe de Sellea, 14-nov, $80:** sin negocio (Sellea es de Jhon; no se tocó).
+- **El Tiros Club:** sin comisión porque su referido es «Venta directa (empresa)» al 0 %. Es correcto.
+
+Verificado:
+- `tsc` en verde, con `--max-old-space-size=6144`;
+- vitest de `src/billing`, `src/referrals`, `src/common` y `src/tenants`: 1005 en verde;
+- 3 pruebas nuevas de cambio de plan; 2 pruebas ajustadas (mock con `findMany`, argumento nuevo);
+- eslint sin errores.
+
 ## 2026-12-02 (209) — Auditoría de estados: pruebas gratis, devoluciones viejas, «suspendido trial» y La Burguesía
 
 **Código sin desplegar (solo backend). Datos de producción YA corregidos.**

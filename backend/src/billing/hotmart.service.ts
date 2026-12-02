@@ -17,6 +17,7 @@ import {
 import { PreregAlertsService } from '../auth/prereg-alerts.service';
 import { CommissionExceptionsService } from '../admin/commission-exceptions.service';
 import { monthKey } from '../common/period-key';
+import { claveDelPeriodo } from '../referrals/clave-del-periodo';
 import { COMMISSION_DEFAULTS } from '../common/commission-defaults';
 import { parsePlanPeriodLabel } from '../common/plan-period';
 import {
@@ -2109,6 +2110,7 @@ export class HotmartService {
       periodicidadDelPago: periodoDelPago,
       precioActual: planForBase?.subscriptionPriceUsd != null ? Number(planForBase.subscriptionPriceUsd) : null,
       precioDeLaOferta: precioPactadoDelPago,
+      periodicidadDelNombreDelPlan: !!parsePlanPeriodLabel(payload.data?.subscription?.plan?.name),
     });
     let effectivePeriod = planForBase?.planPeriodicity ?? null;
     const periodFromHotmart = !effectivePeriod || cambioDePlan ? periodoDelPago : null;
@@ -3486,7 +3488,19 @@ export class HotmartService {
             const inf = cadena.influencer.id;
             filaIndirecta = filas.find((f) => f.recipientCodeId === inf) ?? null;
           }
-          periodKey = monthKey();
+          // La clave sale de `claveDelPeriodo`, como en las demás rutas, y no de
+          // `monthKey()` (el mes de HOY). Con el mes a secas, el SEGUNDO cobro de
+          // un mismo mes chocaba con la UNIQUE y se descartaba como «duplicado»:
+          // Konys y Donde Jeank cobraron el 3 y el 30 de noviembre de 2026 y el
+          // del 30 se quedó sin comisión (auditoría de noviembre, 2026-12-02).
+          const fechaDeLaComision = commissionBusinessDate ?? new Date();
+          periodKey = claveDelPeriodo(
+            fechaDeLaComision,
+            await this.prisma.commission.findMany({
+              where: { referralUseId: use.id, periodKey: monthKey(fechaDeLaComision) },
+              select: { businessDate: true, createdAt: true },
+            }),
+          );
           logDetalle = `$${direct} (${filaDirecta?.appliedPercent ?? 0}% sobre $${referralBase})`;
         }
 

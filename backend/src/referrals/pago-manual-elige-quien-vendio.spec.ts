@@ -28,7 +28,7 @@ describe('pago manual · a quién se le genera la comisión', () => {
     const r = await svc.backfillCommissionForCurrentAssignment('motilart');
 
     expect(r.referralUseId).toBe('use-santiago');
-    expect(svc.backfillCommissionForAssignment).toHaveBeenCalledWith('use-santiago', 'motilart', 'santiago', false);
+    expect(svc.backfillCommissionForAssignment).toHaveBeenCalledWith('use-santiago', 'motilart', 'santiago', false, false);
   });
 
   it('con vendedor, el del vendedor (su reparto lo hace el motor)', async () => {

@@ -1874,7 +1874,7 @@ export class TenantsService {
     // del pago (que ya ocurrió y no se puede deshacer); el admin tiene
     // «Generar comisión ahora» para reintentarlo a mano.
     this.referrals
-      .backfillCommissionForCurrentAssignment(id, false)
+      .backfillCommissionForCurrentAssignment(id, false, true)
       .catch(() => null);
 
     return {

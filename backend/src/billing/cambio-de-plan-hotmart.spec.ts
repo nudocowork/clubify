@@ -20,6 +20,31 @@ describe('cambio de plan por Hotmart', () => {
     expect(esCambioDePlanHotmart({ ...base, codigoNuevo: '8SDDLI3P' })).toBe(false);
   });
 
+  // Donde Jeank, 30-nov-2026: pasó a «Plan Semestral» sin abrir suscripción nueva.
+  const jeank = {
+    ...base,
+    codigoNuevo: 'FGVLTAIB',
+    codigoAnterior: 'FGVLTAIB',
+    recurrencia: 4,
+    periodicidadActual: 'MENSUAL',
+    periodicidadDelPago: 'SEMESTRAL',
+    precioDeLaOferta: null,
+  };
+
+  it('Donde Jeank: otro plan DENTRO de la misma suscripción, dicho en el nombre del plan → cambia', () => {
+    expect(esCambioDePlanHotmart({ ...jeank, periodicidadDelNombreDelPlan: true })).toBe(true);
+  });
+
+  it('misma suscripción con el plan deducido solo de la oferta → no se toca (puede estar corregido a mano)', () => {
+    expect(esCambioDePlanHotmart({ ...jeank, periodicidadDelNombreDelPlan: false })).toBe(false);
+  });
+
+  it('misma suscripción y mismo plan → no es cambio', () => {
+    expect(
+      esCambioDePlanHotmart({ ...jeank, periodicidadDelPago: 'MENSUAL', periodicidadDelNombreDelPlan: true }),
+    ).toBe(false);
+  });
+
   it('la recurrencia 2 de una suscripción nueva ya no es el cambio', () => {
     expect(esCambioDePlanHotmart({ ...base, recurrencia: 2 })).toBe(false);
   });

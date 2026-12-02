@@ -2899,6 +2899,9 @@ export class ReferralsService {
   async backfillCommissionForCurrentAssignment(
     tenantId: string,
     force = false,
+    /** true cuando quien llama acaba de REGISTRAR un cobro nuevo (pago
+     *  manual): ver `cobroRegistrado` en `backfillCommissionForAssignment`. */
+    cobroRegistrado = false,
   ) {
     // VENDOR también: `backfillCommissionForAssignment` ya sabe repartir su
     // comisión (y la del embajador). Sin él aquí, todo pago manual de un
@@ -2935,6 +2938,7 @@ export class ReferralsService {
       tenantId,
       use.referralCodeId,
       force,
+      cobroRegistrado,
     );
     const commissions = await this.prisma.commission.findMany({
       where: { referralUseId: use.id },
@@ -2987,6 +2991,7 @@ export class ReferralsService {
     tenantId: string,
     codeId: string,
     force = false,
+    cobroRegistrado = false,
   ): Promise<string | null> {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
@@ -3114,8 +3119,15 @@ export class ReferralsService {
     // ventana, el cobro nuevo se salta. Si lleva fecha —como las crea hoy el
     // código— y es de hace más de 25 días, el cobro nuevo sí devenga.
     // Sin cobro del ciclo vigente no hay ancla: 25 días contados desde hoy.
+    // Con un cobro REGISTRADO (pago manual: hay un ingreso detrás) la ventana es
+    // la del mismo cobro, 3 días. Los 25 días existen para «marcar pagado», que
+    // no prueba un cobro nuevo; aplicados a un pago manual real se comían la
+    // comisión del segundo pago del mes: MOTILART pagó el 7 y el 29 de
+    // noviembre de 2026 y el del 29 quedó sin comisión (auditoría de noviembre).
     const desde = fechaDelCobro
-      ? new Date(fechaDelCobro.getTime() - 25 * 86400_000)
+      ? new Date(
+          fechaDelCobro.getTime() - (cobroRegistrado ? MARGEN_MISMO_COBRO_MS : 25 * 86400_000),
+        )
       : null;
     const yaCubierto = await this.prisma.commission.findFirst({
       where: desde
