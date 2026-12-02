@@ -41,6 +41,9 @@ export class SupportIntegrationService {
         purchasedAt: true,
         currentPeriodEnd: true,
         lastChargeAt: true,
+        canceledAt: true,
+        cancelSource: true,
+        cancelReason: true,
         planPeriodicity: true,
         hotmartSubscriberCode: true,
         country: true,
@@ -107,6 +110,12 @@ export class SupportIntegrationService {
           purchasedAt: t.purchasedAt,
           renewalAt: t.currentPeriodEnd,
           lastChargeAt: t.lastChargeAt,
+          // Cancelación (Team Soporte cuenta cuántos cancelan por mes y anota por
+          // qué, TEAM CLUBIFY (25)). La fecha y el origen salen de aquí, que es
+          // donde se registran de verdad; soporte solo agrega su nota.
+          canceledAt: t.canceledAt,
+          cancelSource: t.cancelSource,
+          cancelReason: t.cancelReason,
           planName: t.plan?.name ?? null,
           periodicity: t.planPeriodicity,
           condition: condicionComercial(t.hotmartSubscriberCode),
