@@ -8,6 +8,14 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-02 (210) — Integración de soporte: fecha y motivo de cancelación
+
+**Commiteado y empujado (`4e6c88a5`), SIN desplegar.** Pedido: TEAM CLUBIFY (25).
+
+- `support-integration.service.ts` ahora manda `canceledAt`, `cancelSource` y `cancelReason` de cada negocio a Team Soporte (TeamClubify). Ya existían en `Tenant`: solo se exponen.
+- Son campos nuevos y opcionales. TeamClubify los lee si vienen y, si no vienen, no toca lo que ya tiene. El orden de despliegue entre los dos sistemas no importa.
+- **Pendiente:** desplegar el backend (`node scripts/desplegar.cjs backend`). Hasta entonces, la pestaña «Cancelados» de Team Soporte sale vacía.
+
 ## 2026-12-02 (209) — Auditoría de estados: pruebas gratis, devoluciones viejas, «suspendido trial» y La Burguesía
 
 **Código sin desplegar (solo backend). Datos de producción YA corregidos.**
