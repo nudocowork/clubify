@@ -6,7 +6,9 @@ import { mesContable, mesContableActual, nombreDelPeriodo } from '../common/peri
 import {
   GastoOperativo,
   MES_INICIAL,
+  PREFIJO_BAJA,
   PREFIJO_HISTORIAL,
+  bajaDesdeValida,
   cambiarDesde,
   esMes,
   leerHistorial,
@@ -15,6 +17,9 @@ import {
   montoDelMes,
   totalDelMes,
 } from './gastos-operativos';
+
+/** Un valor de `Setting` de baja es válido solo si es un mes AAAA-MM. */
+const esMesBaja = (v: string | null | undefined): v is string => !!v && esMes(v);
 import {
   ES_UN_DIA,
   fechaDentroDelPeriodo,
@@ -265,14 +270,16 @@ export class ExpenseService {
   async gastosOperativos(onlyClubify: boolean): Promise<
     Array<GastoOperativo & { concept: string; categoryId: string | null; supplier: string | null }>
   > {
-    const [recs, hist] = await Promise.all([
+    const [recs, hist, bajas] = await Promise.all([
       this.prisma.recurringExpense.findMany({
         where: await alcanceDeMarca(this.prisma, onlyClubify),
         orderBy: [{ active: 'desc' }, { concept: 'asc' }],
       }),
       this.prisma.setting.findMany({ where: { key: { startsWith: PREFIJO_HISTORIAL } } }),
+      this.prisma.setting.findMany({ where: { key: { startsWith: PREFIJO_BAJA } } }),
     ]);
     const porId = new Map(hist.map((h) => [h.key.slice(PREFIJO_HISTORIAL.length), h.value]));
+    const bajaPorId = new Map(bajas.map((b) => [b.key.slice(PREFIJO_BAJA.length), b.value]));
     return recs.map((r) => ({
       id: r.id,
       concept: r.concept,
@@ -282,6 +289,7 @@ export class ExpenseService {
       periodicity: r.periodicity,
       active: r.active,
       historial: leerHistorial(porId.get(r.id)),
+      bajaMes: esMesBaja(bajaPorId.get(r.id)) ? (bajaPorId.get(r.id) as string) : null,
     }));
   }
 
@@ -323,10 +331,66 @@ export class ExpenseService {
         supplier: g.supplier,
         periodicity: g.periodicity,
         active: g.active,
+        bajaMes: g.bajaMes ?? null,
         montos: Object.fromEntries(meses.map((m) => [m, montoDelMes(g, m)])),
       })),
       totales: Object.fromEntries(meses.map((m) => [m, totalDelMes(gastos, m)])),
     };
+  }
+
+  /**
+   * La vista de UN solo mes (PDF 19): los gastos operativos que cuentan en
+   * `mes`, cada uno con lo que cuesta ESE mes. Los que ya se dieron de baja en
+   * ese mes o antes no salen. `editable` dice si se puede tocar (el mes en
+   * curso o uno futuro; un mes pasado se muestra pero no se toca).
+   */
+  async gastosDelMes(onlyClubify: boolean, mesRaw?: string) {
+    const actual = mesContableActual();
+    const mes = mesRaw && esMes(mesRaw) ? mesRaw : actual;
+    const gastos = await this.gastosOperativos(onlyClubify);
+    const filas = gastos
+      .filter((g) => g.active && !(g.bajaMes && mes >= g.bajaMes))
+      .map((g) => ({
+        id: g.id,
+        concept: g.concept,
+        categoryId: g.categoryId,
+        supplier: g.supplier,
+        periodicity: g.periodicity,
+        montoUsd: montoDelMes(g, mes),
+      }))
+      .sort((a, b) => a.concept.localeCompare(b.concept));
+    return {
+      mes,
+      mesActual: actual,
+      editable: mes >= actual,
+      esInicial: mes <= MES_INICIAL,
+      gastos: filas,
+      totalUsd: filas.reduce((a, g) => Math.round((a + g.montoUsd) * 100) / 100, 0),
+    };
+  }
+
+  /**
+   * Da de baja un gasto DESDE `mes`: deja de contar y de salir de ese mes en
+   * adelante; los meses anteriores no se tocan. Guarda el mes en `Setting`.
+   */
+  async darDeBajaDesde(id: string, mes: string) {
+    const existe = await this.prisma.recurringExpense.findUnique({ where: { id }, select: { id: true } });
+    if (!existe) throw new BadRequestException('Ese gasto operativo no existe.');
+    let mesOk: string;
+    try {
+      mesOk = bajaDesdeValida(mes, mesContableActual());
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+    const key = `${PREFIJO_BAJA}${id}`;
+    await this.prisma.setting.upsert({ where: { key }, update: { value: mesOk }, create: { key, value: mesOk } });
+    return { ok: true as const, bajaMes: mesOk };
+  }
+
+  /** Deshace la baja (vuelve a contar en todos sus meses). */
+  async reactivarGastoOperativo(id: string) {
+    await this.prisma.setting.deleteMany({ where: { key: `${PREFIJO_BAJA}${id}` } });
+    return { ok: true as const };
   }
 
   /** Cambia lo que cuesta un gasto desde `mes` en adelante. */

@@ -321,11 +321,15 @@ describe('comisiones en la cascada', () => {
     return new FinanceReportService(prisma, income, expense);
   }
 
+  // Septiembre: el socio aún va sobre las ventas (su 10 % = 100), para que estos
+  // casos midan solo las comisiones sin que el régimen nuevo del socio estorbe.
+  const sep = limitesDelPeriodo('2026-09')!;
+
   it('una comisión generada y sin pagar NO se resta de la utilidad', async () => {
     const r = await reporte(
       [{ amount: 200, amountPaid: 0, paymentStatus: 'PENDING' }],
       [],
-    ).summary(true);
+    ).summary(true, sep.from, sep.to);
     expect(r.comisionesGeneradasUsd).toBe(200);
     expect(r.comisionesPendientesUsd).toBe(200);
     expect(r.comisionesUsd).toBe(0);
@@ -337,7 +341,7 @@ describe('comisiones en la cascada', () => {
     const r = await reporte(
       [{ amount: 200, amountPaid: 200, paymentStatus: 'PAID' }],
       [{ amountPaid: 200 }],
-    ).summary(true);
+    ).summary(true, sep.from, sep.to);
     expect(r.comisionesUsd).toBe(200);
     expect(r.comisionesPendientesUsd).toBe(0);
     // 1000 − 200 de comisiones − 100 del socio (su 10 % de la base, que las
@@ -347,7 +351,7 @@ describe('comisiones en la cascada', () => {
 
   it('una comisión de agosto pagada en septiembre pesa en SEPTIEMBRE', async () => {
     // Nada generado este mes, pero sí una salida de caja: es la que cuenta.
-    const r = await reporte([], [{ amountPaid: 135 }]).summary(true);
+    const r = await reporte([], [{ amountPaid: 135 }]).summary(true, sep.from, sep.to);
     expect(r.comisionesGeneradasUsd).toBe(0);
     expect(r.comisionesUsd).toBe(135);
     // 1000 − 135 − 100 del socio.
@@ -370,7 +374,7 @@ describe('comisiones en la cascada', () => {
         { amount: 5, amountPaid: 5, paymentStatus: 'PAID' },
       ],
       [], // ninguna PAGADA dentro de mayo
-    ).summary(true);
+    ).summary(true, sep.from, sep.to);
     expect(r.comisionesGeneradasUsd).toBe(23.5);
     expect(r.comisionesPendientesUsd).toBe(0);
     expect(r.comisionesUsd).toBe(0);
@@ -445,47 +449,79 @@ describe('el socio en la cascada', () => {
     return { svc: new FinanceReportService(prisma, income, expense), prisma };
   }
 
-  it('se lleva el 10 % de su base: egresos, nómina y comisiones NO se la bajan', async () => {
+  // Septiembre: régimen viejo (socio sobre las ventas); noviembre: régimen
+  // nuevo (socio sobre la utilidad del mes). Anclar el mes elige el régimen.
+  const sep = () => limitesDelPeriodo('2026-09')!;
+  const nov = () => limitesDelPeriodo('2026-11')!;
+
+  it('hasta octubre: el 10 % de su base de ventas, sin que egresos, nómina ni comisiones se la bajen', async () => {
     const r = await reporte({
       egresos: 428.69,
       nomina: [{ totalUsd: 60 }],
       pagadas: [{ amountPaid: 200 }],
-    }).svc.summary(true);
+    }).svc.summary(true, sep().from, sep().to);
     expect(r.socioPorcentaje).toBe(10);
     expect(r.socioUsd).toBe(100);
     // La utilidad sí los resta todos: 1000 − 428,69 − 60 − 200 − 100.
     expect(r.utilidadUsd).toBe(211.31);
   });
 
-  it('cuando entra una venta nueva, el monto del socio se actualiza', async () => {
-    const antes = await reporte({ baseClubify: 1000 }).svc.summary(true);
-    const despues = await reporte({ baseClubify: 1150 }).svc.summary(true);
+  it('desde noviembre: el 10 % de la UTILIDAD del mes antes del socio', async () => {
+    // 1000 de neto − 400 egresos − 60 nómina − 140 comisiones = 400 de utilidad
+    // antes del socio; su 10 % son 40, y la utilidad final queda en 360.
+    const r = await reporte({
+      egresos: 400,
+      nomina: [{ totalUsd: 60 }],
+      pagadas: [{ amountPaid: 140 }],
+    }).svc.summary(true, nov().from, nov().to);
+    expect(r.socioUsd).toBe(40);
+    expect(r.utilidadUsd).toBe(360);
+  });
+
+  it('desde noviembre, un mes en pérdida: el socio APORTA (su parte es negativa)', async () => {
+    // 100 de neto − 600 de nómina = −500 de utilidad antes del socio. Su 10 %
+    // son −50: no cobra, aporta 50 («aporte del socio por cobrar»), y la
+    // pérdida del mes baja de 500 a 450.
+    const r = await reporte({ neto: 100, nomina: [{ totalUsd: 600 }] }).svc.summary(true, nov().from, nov().to);
+    expect(r.socioUsd).toBe(-50);
+    expect(r.utilidadUsd).toBe(-450);
+  });
+
+  it('cuando entra una venta nueva (régimen viejo), el monto del socio se actualiza', async () => {
+    const antes = await reporte({ baseClubify: 1000 }).svc.summary(true, sep().from, sep().to);
+    const despues = await reporte({ baseClubify: 1150 }).svc.summary(true, sep().from, sep().to);
     expect(antes.socioUsd).toBe(100);
     expect(despues.socioUsd).toBe(115);
   });
 
-  it('un mes en pérdida le sigue debiendo su parte: sale de las ventas, no de la utilidad', async () => {
-    // Mayo de 2026: la nómina ($1.667) dejaba la utilidad en negativo y con la
-    // regla vieja el socio cobraba $0.
-    const r = await reporte({ nomina: [{ totalUsd: 1667 }] }).svc.summary(true);
+  it('un mes viejo en pérdida le seguía debiendo su parte: salía de las ventas, no de la utilidad', async () => {
+    // Mayo de 2026 (régimen viejo): la nómina ($1.667) dejaba la utilidad en
+    // negativo y el socio igual cobraba su 10 % de las ventas.
+    const may = limitesDelPeriodo('2026-05')!;
+    const r = await reporte({ nomina: [{ totalUsd: 1667 }] }).svc.summary(true, may.from, may.to);
     expect(r.socioUsd).toBe(100);
     expect(r.utilidadUsd).toBe(-767);
   });
 
   it('el porcentaje se puede ajustar y uno inválido vuelve al 10 %', async () => {
-    const quince = await reporte({ ajustes: { 'contabilidad.socio.porcentaje': '15' } }).svc.summary(true);
+    const quince = await reporte({ ajustes: { 'contabilidad.socio.porcentaje': '15' } }).svc.summary(true, sep().from, sep().to);
     expect(quince.socioUsd).toBe(150);
-    const roto = await reporte({ ajustes: { 'contabilidad.socio.porcentaje': 'abc' } }).svc.summary(true);
+    const roto = await reporte({ ajustes: { 'contabilidad.socio.porcentaje': 'abc' } }).svc.summary(true, sep().from, sep().to);
     expect(roto.socioUsd).toBe(100);
   });
 
-  it('nunca es negativo', async () => {
-    const r = await reporte({ baseClubify: -50 }).svc.summary(true);
+  it('en el régimen viejo nunca es negativo', async () => {
+    const r = await reporte({ baseClubify: -50 }).svc.summary(true, sep().from, sep().to);
     expect(r.socioUsd).toBe(0);
   });
 
   it('con todas las marcas, el socio sale solo de las ventas de Clubify', async () => {
-    const r = await reporte({ baseClubify: 1000, baseTodas: 3000, neto: 3000 }).svc.summary(false);
+    const { svc, prisma } = reporte({ neto: 3000, baseTodas: 3000 });
+    // La serie de Clubify (una venta de septiembre, bruto 1000) define su parte.
+    prisma.incomeRecord.findMany = async () => [
+      { saleDate: new Date('2026-09-10T15:00:00Z'), grossUsd: 1000, gatewayFeeUsd: 0, taxUsd: 0, netExpectedUsd: 1000 },
+    ];
+    const r = await svc.summary(false, sep().from, sep().to);
     expect(r.socioUsd).toBe(100);
     expect(r.utilidadUsd).toBe(2900);
   });
@@ -500,7 +536,7 @@ describe('el socio en la cascada', () => {
   });
 
   it('sin ajuste propio, usa el % del socio que ya se configura en Referidos', async () => {
-    const r = await reporte({ ajustes: { 'referrals.socioPercent': '12' } }).svc.summary(true);
+    const r = await reporte({ ajustes: { 'referrals.socioPercent': '12' } }).svc.summary(true, sep().from, sep().to);
     expect(r.socioUsd).toBe(120);
   });
 
@@ -516,7 +552,7 @@ describe('el socio en la cascada', () => {
       const filas = llamada++ === 0 ? [] : pagadas;
       return sinSocio ? filas.filter((c) => c.rol !== 'SOCIO') : filas;
     };
-    const r = await svc.summary(true);
+    const r = await svc.summary(true, sep().from, sep().to);
     expect(r.comisionesUsd).toBe(50);
     expect(r.socioUsd).toBe(100);
     expect(r.utilidadUsd).toBe(850);
@@ -535,25 +571,21 @@ describe('el socio en la cascada', () => {
     expect(oct.utilidadUsd).toBe(360);
   });
 
-  it('con todas las marcas, la serie toma la base de Clubify en una sola consulta más', async () => {
+  it('con todas las marcas, la serie toma la parte del socio de la serie de Clubify (una pasada más)', async () => {
     const { svc, prisma } = reporte();
     let consultas = 0;
-    prisma.incomeRecord.findMany = async ({ select }: any) => {
+    // El camino de «todas las marcas» hace su consulta de ingresos y, para el
+    // socio, una segunda pasada con la serie de Clubify: dos consultas.
+    prisma.incomeRecord.findMany = async () => {
       consultas++;
-      // La consulta de solo Clubify no pide fee ni impuesto.
-      if (select && !('gatewayFeeUsd' in select)) {
-        return [{ saleDate: new Date('2026-09-10T15:00:00Z'), grossUsd: 600, netExpectedUsd: 500 }];
-      }
-      return [
-        { saleDate: new Date('2026-09-10T15:00:00Z'), grossUsd: 600, gatewayFeeUsd: 0, taxUsd: 100, netExpectedUsd: 500 },
-        { saleDate: new Date('2026-09-11T15:00:00Z'), grossUsd: 400, gatewayFeeUsd: 0, taxUsd: 0, netExpectedUsd: 400 },
-      ];
+      return [{ saleDate: new Date('2026-09-10T15:00:00Z'), grossUsd: 600, gatewayFeeUsd: 0, taxUsd: 100, netExpectedUsd: 500 }];
     };
-    const [sep] = await svc.serieDeMeses(false, ['2026-09']);
+    const [sepMes] = await svc.serieDeMeses(false, ['2026-09']);
     expect(consultas).toBe(2);
     // Septiembre va sobre el TOTAL: 10 % de los 600 de bruto de Clubify.
-    expect(sep.socioUsd).toBe(60);
-    expect(sep.utilidadUsd).toBe(840);
+    expect(sepMes.socioUsd).toBe(60);
+    // 500 de neto − 60 del socio.
+    expect(sepMes.utilidadUsd).toBe(440);
   });
 });
 

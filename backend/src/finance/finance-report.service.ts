@@ -14,7 +14,34 @@ import { ExpenseService } from './expense.service';
 import { enRango, enRangoConRespaldo } from './where-periodo';
 import { SOLO_LO_COBRADO } from './categorias-de-ingreso';
 import { alcanceDeMarca, combinar } from './alcance-de-marca';
-import { NO_ES_COMISION_DEL_SOCIO, baseDelSocio, parteDelSocio, porcentajeDelSocio } from './socio';
+import { NO_ES_COMISION_DEL_SOCIO, baseDelSocio, parteDelSocioDelMes, porcentajeDelSocio } from './socio';
+import { MES_INICIAL, mesesEntre } from './gastos-operativos';
+
+/**
+ * Los meses contables (Bogotá) que cubre un rango `[from, to)`. Sin `from`,
+ * desde mayo de 2026; sin `to`, hasta el mes en curso. Sirve para repartir por
+ * mes el socio (cada mes tiene su régimen: bruto, neto o utilidad).
+ */
+function mesesDelRango(from?: Date, to?: Date): string[] {
+  const desde = from ? mesContable(from) : MES_INICIAL;
+  const hasta = to ? mesContable(new Date(to.getTime() - 1)) : mesContableActual();
+  return mesesEntre(desde < MES_INICIAL ? MES_INICIAL : desde, hasta);
+}
+
+/** Un mes de la serie mensual de la cascada. */
+interface MesDeLaSerie {
+  period: string;
+  grossUsd: number;
+  gatewayFeeUsd: number;
+  taxUsd: number;
+  netUsd: number;
+  egresosUsd: number;
+  gastosOperativosUsd: number;
+  nominaUsd: number;
+  comisionesUsd: number;
+  socioUsd: number;
+  utilidadUsd: number;
+}
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -87,7 +114,7 @@ export class FinanceReportService {
   ): Promise<FinancialSummary> {
     const wl = await alcanceDeMarca(this.prisma, onlyClubify);
     const rango = { from, to };
-    const [inc, exp, operativos, runs, comms, pagadas, socioPorcentaje, ventasClubify] =
+    const [inc, exp, operativos, runs, comms, pagadas, socioPorcentaje] =
       await Promise.all([
       this.income.summary({ from, to, onlyClubify }),
       this.expense.summary({ from, to, onlyClubify }),
@@ -118,11 +145,6 @@ export class FinanceReportService {
         select: { amountPaid: true },
       }),
       porcentajeDelSocio(this.prisma),
-      // El socio es de Clubify: con «todas las marcas» su base sigue siendo la
-      // de las ventas de Clubify, no la de las marcas blancas.
-      onlyClubify
-        ? Promise.resolve(null)
-        : this.income.summary({ from, to, onlyClubify: true }),
     ]);
     const nominaUsd = round2(
       runs.reduce((a, r) => a + Number(r.totalUsd), 0),
@@ -142,12 +164,30 @@ export class FinanceReportService {
     const comisionesUsd = round2(
       pagadas.reduce((a, c) => a + Number(c.amountPaid), 0),
     );
-    // La parte del socio sale de las ventas de CLUBIFY, aunque la pantalla esté
-    // mostrando todas las marcas: las de una marca blanca no son suyas.
-    const socioUsd = parteDelSocio(
-      (ventasClubify ?? inc).baseDelSocioUsd,
-      socioPorcentaje,
-    );
+    // La parte del socio sale de las ventas/utilidad de CLUBIFY, aunque la
+    // pantalla muestre todas las marcas: lo de una marca blanca no es suyo.
+    // Hasta octubre va sobre las ventas (bruto/neto); desde noviembre, sobre la
+    // UTILIDAD del mes antes del socio (PDF 19). Por eso se calcula POR MES:
+    // un rango que cruce el cambio suma cada mes con su regla.
+    const meses = mesesDelRango(from, to);
+    let socioUsd: number;
+    if (onlyClubify && meses.length <= 1) {
+      // Camino rápido del mes de Clubify: con estas mismas cifras basta.
+      const mes = meses[0] ?? mesContableActual();
+      const utilidadAntesSocio = round2(
+        inc.netExpectedUsd - exp.totalUsd - operativos.totalUsd - nominaUsd - comisionesUsd,
+      );
+      socioUsd = parteDelSocioDelMes(
+        mes,
+        { baseVentasUsd: inc.baseDelSocioUsd, utilidadAntesSocioUsd: utilidadAntesSocio },
+        socioPorcentaje,
+      );
+    } else {
+      // Rango de varios meses o vista de todas las marcas: el socio es el de
+      // Clubify, mes a mes, sumado. Una sola serie de Clubify lo resuelve.
+      const serieClubify = await this.serieDeMeses(true, meses);
+      socioUsd = round2(serieClubify.reduce((a, s) => a + s.socioUsd, 0));
+    }
     const utilidadUsd = round2(
       inc.netExpectedUsd -
         exp.totalUsd -
@@ -259,14 +299,14 @@ export class FinanceReportService {
    * mes) son cuatro consultas POR MES: para un año, 48 viajes a la base para
    * pintar una gráfica.
    */
-  async serieDeMeses(onlyClubify: boolean, meses: string[]) {
+  async serieDeMeses(onlyClubify: boolean, meses: string[]): Promise<MesDeLaSerie[]> {
     if (meses.length === 0) return [];
     const desde = limitesDelMes(meses[0])!.from;
     const hasta = limitesDelMes(meses[meses.length - 1])!.to;
     const rango = { from: desde, to: hasta };
     const wl = await alcanceDeMarca(this.prisma, onlyClubify);
 
-    const [ingresos, egresos, operativos, cortes, comisiones, socioPorcentaje, ventasClubify] = await Promise.all([
+    const [ingresos, egresos, operativos, cortes, comisiones, socioPorcentaje] = await Promise.all([
       this.prisma.incomeRecord.findMany({
         where: combinar(wl, SOLO_LO_COBRADO, enRango('saleDate', rango)),
         select: {
@@ -298,16 +338,6 @@ export class FinanceReportService {
         select: { paidAt: true, amountPaid: true },
       }),
       porcentajeDelSocio(this.prisma),
-      // Base del socio con «todas las marcas»: solo las ventas de Clubify. Con
-      // el alcance Clubify ya son las mismas filas de `ingresos`.
-      onlyClubify
-        ? Promise.resolve(null)
-        : alcanceDeMarca(this.prisma, true).then((clubify) =>
-            this.prisma.incomeRecord.findMany({
-              where: combinar(clubify, SOLO_LO_COBRADO, enRango('saleDate', rango)),
-              select: { saleDate: true, grossUsd: true, netExpectedUsd: true },
-            }),
-          ),
     ]);
 
     const vacio = () => ({
@@ -325,17 +355,11 @@ export class FinanceReportService {
       c.gatewayFeeUsd += Number(i.gatewayFeeUsd);
       c.taxUsd += Number(i.taxUsd);
       c.netUsd += Number(i.netExpectedUsd);
-      if (!ventasClubify) {
+      // La base de ventas del socio solo se usa en el camino de Clubify; con
+      // «todas las marcas», su parte se toma aparte de la serie de Clubify.
+      if (onlyClubify) {
         c.baseSocioUsd += baseDelSocio(
           mesContable(i.saleDate), Number(i.grossUsd), Number(i.netExpectedUsd),
-        );
-      }
-    }
-    for (const v of ventasClubify ?? []) {
-      const c = cubo(v.saleDate);
-      if (c) {
-        c.baseSocioUsd += baseDelSocio(
-          mesContable(v.saleDate), Number(v.grossUsd), Number(v.netExpectedUsd),
         );
       }
     }
@@ -355,13 +379,32 @@ export class FinanceReportService {
       if (c) c.comisionesUsd += Number(k.amountPaid);
     }
 
+    // El socio es de Clubify. Con «todas las marcas», su parte se toma de la
+    // serie de Clubify (mismos meses) para no mezclar egresos/nómina ajenos en
+    // la utilidad que define su 10 %.
+    const socioClubify = onlyClubify
+      ? null
+      : new Map(
+          (await this.serieDeMeses(true, meses)).map((s) => [s.period, s.socioUsd]),
+        );
+
     return meses.map((period) => {
       const c = cubos.get(period)!;
-      // La MISMA base que `summary` —ventas de Clubify, bruto hasta septiembre
-      // y neto desde octubre—: si la gráfica y la cascada calcularan distinto,
-      // el mismo mes enseñaría dos socios.
-      const socioUsd = parteDelSocio(round2(c.baseSocioUsd), socioPorcentaje);
       const gastosOperativosUsd = operativos.porMes[period] ?? 0;
+      // Hasta octubre, el % de la base de ventas (bruto/neto); desde noviembre,
+      // el % de la utilidad del mes ANTES del socio. Un mes en pérdida le da una
+      // parte negativa (aporta). La MISMA regla que `summary`, para que la
+      // gráfica y la cascada no enseñen dos socios distintos.
+      const utilidadAntesSocio = round2(
+        c.netUsd - c.egresosUsd - gastosOperativosUsd - c.nominaUsd - c.comisionesUsd,
+      );
+      const socioUsd =
+        socioClubify?.get(period) ??
+        parteDelSocioDelMes(
+          period,
+          { baseVentasUsd: round2(c.baseSocioUsd), utilidadAntesSocioUsd: utilidadAntesSocio },
+          socioPorcentaje,
+        );
       const utilidadUsd = round2(
         c.netUsd -
           c.egresosUsd -

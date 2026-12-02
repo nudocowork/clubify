@@ -32,11 +32,44 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 export const MES_DESDE_EL_NETO = '2026-10';
 
 /**
+ * Primer mes contable (Bogotá) en el que el socio va sobre la UTILIDAD del mes
+ * —no sobre las ventas— (Javier, PDF 19: «el 10 % del socio… es sobre la
+ * utilidad»). Hasta octubre quedó sobre las ventas (bruto/neto); desde
+ * noviembre, el 10 % de lo que de verdad gana Clubify ese mes: ventas netas
+ * menos egresos, gastos operativos, nómina y comisiones pagadas, ANTES de la
+ * parte del socio.
+ *
+ * Un mes en pérdida da una parte NEGATIVA: el socio no cobra, APORTA. Es el
+ * «aporte del socio por cobrar». Los meses de mayo a octubre no se tocan: su
+ * socio ya se pagó con la regla anterior y reescribirlo descuadraría cierres.
+ */
+export const MES_DESDE_LA_UTILIDAD = '2026-11';
+
+/**
  * La base del socio de UNA venta: su bruto si es de antes de octubre de 2026,
  * su neto desde entonces. `mes` es su mes contable, `YYYY-MM`.
  */
 export function baseDelSocio(mes: string, brutoUsd: number, netoUsd: number): number {
   return mes < MES_DESDE_EL_NETO ? brutoUsd : netoUsd;
+}
+
+/**
+ * La parte del socio de UN mes, según su régimen:
+ *   - antes de noviembre de 2026: el % de la base de ventas (bruto/neto),
+ *     nunca negativo (regla vieja).
+ *   - desde noviembre de 2026: el % de la UTILIDAD del mes antes del socio.
+ *     Puede ser NEGATIVA (mes en pérdida) → el socio aporta esa cantidad
+ *     («aporte del socio por cobrar»); no se redondea a 0.
+ */
+export function parteDelSocioDelMes(
+  mes: string,
+  args: { baseVentasUsd: number; utilidadAntesSocioUsd: number },
+  porcentaje: number,
+): number {
+  if (mes < MES_DESDE_LA_UTILIDAD) {
+    return parteDelSocio(args.baseVentasUsd, porcentaje);
+  }
+  return round2((args.utilidadAntesSocioUsd * porcentaje) / 100);
 }
 
 /**

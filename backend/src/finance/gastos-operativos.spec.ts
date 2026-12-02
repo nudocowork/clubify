@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cambiarDesde, leerHistorial, mesesEntre, montoDelMes, totalDelMes, GastoOperativo } from './gastos-operativos';
+import { bajaDesdeValida, cambiarDesde, leerHistorial, mesesEntre, montoDelMes, totalDelMes, GastoOperativo } from './gastos-operativos';
 
 const vercel = (h: Record<string, number> = {}, extra: Partial<GastoOperativo> = {}): GastoOperativo => ({
   id: 'v', amountUsd: 150, periodicity: 'MENSUAL', active: true, historial: h, ...extra,
@@ -42,5 +42,30 @@ describe('gastos operativos', () => {
 
   it('enumera meses cruzando el año', () => {
     expect(mesesEntre('2026-11', '2027-02')).toEqual(['2026-11', '2026-12', '2027-01', '2027-02']);
+  });
+
+  it('dado de baja: cuenta hasta el mes anterior, y desde su mes de baja ya no', () => {
+    const g = vercel({}, { bajaMes: '2026-11' });
+    expect(montoDelMes(g, '2026-10')).toBe(150); // octubre conserva su costo
+    expect(montoDelMes(g, '2026-11')).toBe(0); // noviembre: eliminado
+    expect(montoDelMes(g, '2026-12')).toBe(0); // y de ahí en adelante, nada
+  });
+
+  it('la baja respeta un cambio de monto anterior y no toca los meses previos', () => {
+    const g = vercel({ '2026-10': 80 }, { bajaMes: '2026-12' });
+    expect(montoDelMes(g, '2026-09')).toBe(150);
+    expect(montoDelMes(g, '2026-10')).toBe(80);
+    expect(montoDelMes(g, '2026-11')).toBe(80);
+    expect(montoDelMes(g, '2026-12')).toBe(0);
+  });
+
+  it('un bajaMes con formato inválido se ignora (sigue contando)', () => {
+    expect(montoDelMes(vercel({}, { bajaMes: 'basura' }), '2026-12')).toBe(150);
+  });
+
+  it('solo se da de baja el mes en curso o uno futuro', () => {
+    expect(() => bajaDesdeValida('2026-10', '2026-11')).toThrow(/pasados/);
+    expect(bajaDesdeValida('2026-11', '2026-11')).toBe('2026-11');
+    expect(bajaDesdeValida('2027-03', '2026-11')).toBe('2027-03');
   });
 });

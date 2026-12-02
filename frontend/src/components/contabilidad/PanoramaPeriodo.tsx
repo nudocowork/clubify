@@ -130,10 +130,13 @@ function anteriorAlLibro(periodo: string): boolean {
  * del neto desde octubre. Un rango que cruza septiembre suma las dos.
  */
 const MES_DESDE_EL_NETO = '2026-10';
+/** Desde noviembre de 2026 el socio va sobre la UTILIDAD del mes, no las ventas. */
+const MES_DESDE_LA_UTILIDAD = '2026-11';
 function baseDelSocioTexto(periodo: string): string {
   if (!/^\d{4}-\d{2}$/.test(periodo)) {
-    return 'de las ventas: bruto hasta septiembre, neto desde octubre';
+    return 'de la utilidad del mes (hasta octubre, de las ventas)';
   }
+  if (periodo >= MES_DESDE_LA_UTILIDAD) return 'de la utilidad';
   return periodo < MES_DESDE_EL_NETO ? 'del total de ventas' : 'del neto';
 }
 
@@ -367,7 +370,14 @@ export function PanoramaPeriodo({
               {/* La etiqueta dice SOBRE QUÉ se calcula: la línea va debajo de
                   egresos y nómina pero no sale de ellos, y sin decirlo el
                   número de al lado parece un error de la pantalla. */}
-              <div className="flex justify-between py-1.5 text-sm"><span className="text-mute">− Socio ({r.socioPorcentaje ?? 10}% {baseDelSocioTexto(datos.period)})</span><span className="tabular-nums text-red-600">−{money(socio)}</span></div>
+              {/* Desde noviembre el socio va sobre la utilidad: un mes en
+                  pérdida le da una parte NEGATIVA (no cobra, aporta). Entonces
+                  la línea SUMA en vez de restar y se llama «Aporte del socio». */}
+              {socio < 0 ? (
+                <div className="flex justify-between py-1.5 text-sm"><span className="text-mute">+ Aporte del socio ({r.socioPorcentaje ?? 10}% de la pérdida)</span><span className="tabular-nums text-ok">+{money(-socio)}</span></div>
+              ) : (
+                <div className="flex justify-between py-1.5 text-sm"><span className="text-mute">− Socio ({r.socioPorcentaje ?? 10}% {baseDelSocioTexto(datos.period)})</span><span className="tabular-nums text-red-600">−{money(socio)}</span></div>
+              )}
               <div className="flex justify-between py-2.5 mt-1 border-t-2 border-line2"><span className="font-bold">= UTILIDAD</span><span className={`tabular-nums font-bold text-lg ${r.utilidadUsd >= 0 ? 'text-ok' : 'text-red-600'}`}>{money(r.utilidadUsd)}</span></div>
               {/* La nómina entra por los PAGOS generados del mes, no por la
                   ficha de cada colaborador: el monto cambia de un mes a otro.

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { SoloPlataformaGuard } from '../common/guards/solo-plataforma.guard';
 import { IsBoolean, IsNumber, IsOptional, IsString, Matches } from 'class-validator';
 import { CurrentUser, AuthUser } from '../common/decorators/current-user.decorator';
@@ -53,6 +53,11 @@ class MontoDesdeBody {
   @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'El mes va en formato AAAA-MM.' })
   desde!: string;
   @IsNumber() montoUsd!: number;
+}
+
+class BajaDesdeBody {
+  @Matches(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'El mes va en formato AAAA-MM.' })
+  desde!: string;
 }
 class RecurringBody {
   @IsString() concept!: string;
@@ -147,5 +152,24 @@ export class ExpensesController {
   @Patch('gastos-operativos/:id/monto')
   cambiarMonto(@Param('id') id: string, @Body() body: MontoDesdeBody) {
     return this.expenses.cambiarMontoDesde(id, body.desde, body.montoUsd);
+  }
+
+  /** La vista de un solo mes: los gastos que cuentan en `mes`, cada uno con lo
+   *  que cuesta ese mes (PDF 19). */
+  @Get('gastos-operativos/mes/:mes')
+  gastosDelMes(@Param('mes') mes: string, @Query('scope') scope?: string) {
+    return this.expenses.gastosDelMes(scope !== 'all', mes);
+  }
+
+  /** Da de baja un gasto desde `desde` (ese mes en adelante no vuelve a salir). */
+  @Post('gastos-operativos/:id/baja')
+  darDeBaja(@Param('id') id: string, @Body() body: BajaDesdeBody) {
+    return this.expenses.darDeBajaDesde(id, body.desde);
+  }
+
+  /** Deshace la baja de un gasto. */
+  @Delete('gastos-operativos/:id/baja')
+  reactivar(@Param('id') id: string) {
+    return this.expenses.reactivarGastoOperativo(id);
   }
 }

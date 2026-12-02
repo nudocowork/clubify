@@ -18,6 +18,15 @@
 export const MES_INICIAL = '2026-05';
 
 export const PREFIJO_HISTORIAL = 'gastoOperativo.';
+/**
+ * El mes DESDE el que un gasto se da de baja: deja de contar en la cascada y
+ * de salir en la vista de ese mes en adelante, SIN tocar los meses anteriores
+ * (Javier, PDF 19: «si lo elimino en noviembre, de octubre hacia atrás no se
+ * toca, en noviembre se elimina y de ahí en adelante no vuelve a salir»). Se
+ * guarda en `Setting` (`gastoOperativoBaja.<id>` = "YYYY-MM") para no tocar el
+ * esquema, igual que el historial de montos.
+ */
+export const PREFIJO_BAJA = 'gastoOperativoBaja.';
 
 /** "YYYY-MM" → monto mensual a partir de ese mes (hasta el siguiente cambio). */
 export type Historial = Record<string, number>;
@@ -28,6 +37,8 @@ export interface GastoOperativo {
   periodicity: string;
   active: boolean;
   historial: Historial;
+  /** Mes "YYYY-MM" desde el que está dado de baja; null si sigue vigente. */
+  bajaMes?: string | null;
 }
 
 const ES_MES = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -88,6 +99,9 @@ export function leerHistorial(valor: string | null | undefined): Historial {
  */
 export function montoDelMes(g: GastoOperativo, mes: string): number {
   if (!g.active || mes < MES_INICIAL) return 0;
+  // Dado de baja: desde su mes de baja (incluido) no cuenta; los meses
+  // anteriores conservan lo que costaron.
+  if (g.bajaMes && esMes(g.bajaMes) && mes >= g.bajaMes) return 0;
   let vigente: string | null = null;
   for (const k of Object.keys(g.historial)) {
     if (k <= mes && (vigente === null || k > vigente)) vigente = k;
@@ -118,4 +132,17 @@ export function cambiarDesde(
   }
   if (!Number.isFinite(montoUsd) || montoUsd < 0) throw new Error('El monto debe ser un número mayor o igual a 0.');
   return { ...g.historial, [mes]: r2(montoUsd) };
+}
+
+/**
+ * Valida el mes de baja de un gasto: igual que un cambio de monto, solo el mes
+ * en curso y los que vienen (un mes ya cerrado no cambia de utilidad porque hoy
+ * se elimine un gasto). Devuelve el mes normalizado.
+ */
+export function bajaDesdeValida(mes: string, mesActual: string): string {
+  if (!esMes(mes)) throw new Error('El mes va en formato AAAA-MM.');
+  if (mes < mesActual) {
+    throw new Error('Solo se da de baja el mes en curso o uno futuro: los meses pasados se quedan como fueron.');
+  }
+  return mes;
 }

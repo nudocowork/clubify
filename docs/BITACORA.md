@@ -17992,3 +17992,49 @@ pantalla vacía.
   - Contabilidad registra $150 y la comisión de Tabú sale sobre 150, según la regla «sin cupones: base = plan pactado».
   - Las ventas de noviembre quedan unos $150 por encima del dinero cobrado. Decide Javier si se registran a $75.
 - Siguen abiertos: Alaska sin afiliado (en el extracto tampoco trae código), Martha Zapata sin cuenta (sck TAFMPWK5).
+
+## 2026-12-02 (212) — PDF 19: datos de noviembre + gastos por mes + socio sobre utilidad
+
+**Datos de producción YA corregidos. Código SIN desplegar (back→front).**
+
+### Datos (respuestas de Javier, aplicados con simulación previa y AuditLog)
+- **La Burguesía:** precio del plan 50 → 68 (confirmó que ya pagan el mensual de $68).
+- **Tabú (HP1803643937) y Alaska (HP0694628738):** ingreso 150 → 75 por el cupón
+  «Plan trimestral 50% off», con NOTA, sin cambiar el tipo de plan. La comisión
+  de Tabú (Nicolás, $15) NO se tocó: regla «comisión sobre el plan pactado».
+- **Martha Zapata (dermatocol@gmail.com):** estaba en TRIAL porque creó la cuenta
+  con OTRO correo (marthazapata.consultorio@gmail.com) y el pago de $150 nunca se
+  enlazó. Se asignó el pago a su negocio con el asignador del panel → ACTIVE,
+  trimestral hasta 26-feb-2027, comisión creada (Nicolás).
+- **Alaska:** entró sin afiliado (confirmado por Javier), no tiene.
+
+### Código (nuevo, sin desplegar)
+- **Gastos operativos por mes** (antes era una grilla de todos los meses):
+  - vista de UN solo mes con flechas de navegación;
+  - editar el monto (desde ese mes en adelante, ya existía);
+  - **eliminar** un gasto: `POST gastos-operativos/:id/baja {desde}` guarda el
+    mes de baja en `Setting` (`gastoOperativoBaja.<id>`). Desde ese mes ya no
+    cuenta ni sale; los meses anteriores conservan su costo. `DELETE …/baja`
+    deshace. Solo el mes en curso o uno futuro.
+  - `montoDelMes` devuelve 0 desde el mes de baja. Endpoint nuevo
+    `GET gastos-operativos/mes/:mes`.
+- **Socio 10% sobre la UTILIDAD desde noviembre de 2026** (`MES_DESDE_LA_UTILIDAD`):
+  - hasta octubre: igual que antes (bruto hasta sep, neto en oct);
+  - desde noviembre: 10% de la utilidad del mes ANTES del socio (neto − egresos
+    − gastos operativos − nómina − comisiones pagadas);
+  - **mes en pérdida → parte NEGATIVA = «aporte del socio por cobrar»** (no cobra,
+    aporta; baja la pérdida). La cascada lo pinta como «+ Aporte del socio».
+  - se calcula POR MES (un rango que cruce el cambio suma cada mes con su regla).
+    `summary` usa camino rápido para el mes de Clubify y la serie de Clubify para
+    rangos de varios meses o «todas las marcas».
+
+### Verificado
+- `tsc` back y front en verde (`--max-old-space-size=6144`).
+- vitest `src/finance`: 150 en verde (reescritas las pruebas del socio al régimen
+  nuevo; +pruebas de baja de gastos y de la utilidad/aporte del socio).
+
+### Pendiente
+- Desplegar back→front (lo corre Javier). Avisar a Sara al +573135618300.
+- Nota: el aviso al equipo de «pago sin cuenta» va solo a Javier y Jhon, NO a un
+  grupo (hoy no hay grupo configurado). Si se quiere, se agrega el número del
+  grupo en /admin/integrations → Avisos al equipo, marca «Pago sin cuenta».
