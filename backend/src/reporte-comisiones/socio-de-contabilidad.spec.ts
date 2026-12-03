@@ -60,39 +60,35 @@ function servicio(baseDelSocioUsd: number) {
   return { svc: new ReporteComisionesService(prisma, {} as any, {} as any, income as any), income };
 }
 
-describe('el socio de Contabilidad en el resumen', () => {
+/**
+ * Javier (2026-12-03): el monto del socio NO es una comisión, es su % de
+ * sociedad, y se calcula SOLO en Contabilidad. Por eso el reporte de comisiones
+ * ya no lo muestra (ni como línea informativa, ni como comisión del corte) y
+ * pide a la base que excluya el rol SOCIO.
+ */
+describe('el socio ya no aparece en el reporte de comisiones', () => {
   const f = { desde: '2026-10-01', hasta: '2026-10-31' };
 
-  it('aparece como línea informativa con monto, % y base', async () => {
-    const { svc, income } = servicio(2000);
-    const r = await svc.resumen(f);
-    expect(income.summary).toHaveBeenCalledWith(expect.objectContaining({ onlyClubify: true }));
-    expect(r.socioContabilidad).toMatchObject({
-      nombre: 'Socio (Javier)',
-      montoUsd: 200,
-      porcentaje: 10,
-      baseUsd: 2000,
-      base: 'NETO',
-      informativo: true,
-    });
+  it('no sale la línea informativa del socio', async () => {
+    const r = await servicio(2000).svc.resumen(f);
+    expect(r.socioContabilidad).toBeNull();
   });
 
-  it('no cambia el total general, el de Socios comerciales ni el cuadre', async () => {
-    const sin = await servicio(0).svc.resumen(f);
-    const con = await servicio(2000).svc.resumen(f);
-    expect(con.socioContabilidad?.montoUsd).toBe(200);
-    expect(con.general).toEqual(sin.general);
-    expect(con.porEquipo).toEqual(sin.porEquipo);
-    expect(con.cuadre).toEqual(sin.cuadre);
-    // Solo la comisión real (40) está en el total: los 200 del socio, no.
-    expect(con.general.comisionesUsd).toBe(40);
-    expect(con.porEquipo.SOCIOS.comisionesUsd).toBe(40);
-  });
-
-  it('con filtro de colaborador u otro equipo no se muestra', async () => {
+  it('el reporte pide excluir el rol SOCIO en el where de comisiones', async () => {
     const { svc } = servicio(2000);
-    expect((await svc.resumen({ ...f, colaborador: 'ana' })).socioContabilidad).toBeNull();
-    expect((await svc.resumen({ ...f, equipo: 'CLOSERS' })).socioContabilidad).toBeNull();
-    expect((await svc.resumen({ ...f, equipo: 'SOCIOS' })).socioContabilidad).not.toBeNull();
+    let whereUsado: any = null;
+    (svc as any).prisma.commission.findMany = async ({ where }: any) => {
+      whereUsado = where;
+      return [];
+    };
+    await svc.resumen(f);
+    // El where lleva la exclusión del socio (NO_ES_COMISION_DEL_SOCIO).
+    expect(JSON.stringify(whereUsado)).toContain('SOCIO');
+    // Sin comisiones, el total es 0.
+    const r2 = await (async () => {
+      (svc as any).prisma.commission.findMany = async () => [];
+      return svc.resumen(f);
+    })();
+    expect(r2.general.comisionesUsd).toBe(0);
   });
 });

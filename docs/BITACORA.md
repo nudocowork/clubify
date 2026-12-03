@@ -18060,3 +18060,35 @@ pantalla vacía.
 
 **Abierto de antes (decide Javier):** anular la comisión SOCIO-2026-11 de $248,30
 (noviembre dio pérdida → el socio aporta, no cobra).
+
+## 2026-12-03 (214) — El socio sale del apartado de comisiones (va solo en Contabilidad)
+
+**Datos de prod YA aplicados. Código SIN desplegar.**
+
+Javier (PDF 20 / mensaje): el monto del socio NO es una comisión, es su % de
+sociedad; se calcula SOLO en Contabilidad (la línea «Socio» de la cascada, que
+desde noviembre va sobre la utilidad). Fuera del apartado de comisiones y del
+auto-cálculo.
+
+- **Código:**
+  - `reporte-comisiones.service.whereBase` ahora excluye el rol SOCIO
+    (`NO_ES_COMISION_DEL_SOCIO`): el socio no sale en el reporte, ni en el corte,
+    ni en los totales.
+  - `socioDelPeriodo` devuelve `null` siempre (se quitó la línea informativa).
+  - El cron `comision-del-socio.service` queda apagado por config (abajo); los
+    ajustes de devolución del socio también están detrás de la misma config.
+- **Datos (simulación previa + AuditLog `comision.anulada_socio`):**
+  - Anuladas (REJECTED) las NO pagadas: SOCIO-2026-11 ($250,62, estaba en el
+    corte CORTE-2026-11-30), SOCIO-2026-12 ($20,63) y 2 ajustes DEVOL de −$10,86.
+  - El corte de noviembre pasó de incluir el socio a **$230,30**.
+  - **SOCIO-2026-10 ($438,36) PAGADA: intacta** (historial real).
+  - Borrada la config `comisiones.socio.codeId` → no se vuelve a generar ni a
+    ajustar por devoluciones.
+
+Verificado: `tsc` back en verde; vitest `src/reporte-comisiones` 77 en verde
+(reescrito `socio-de-contabilidad.spec`); eslint sin errores.
+
+**Pendiente de Sara (PDF 20), sin empezar:** punto de equilibrio (Opción A),
+quitar del panel «Pendientes por asignar» lo marcado como venta directa (que no
+se quede en una lista), y discriminar las devoluciones en el desplegable del
+corte con el monto visible por fuera.

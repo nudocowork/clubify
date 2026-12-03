@@ -13,7 +13,7 @@ import { AuthUser } from '../common/decorators/current-user.decorator';
 import { brandWhiteLabelWhere, resolveBrandScope } from '../common/white-label/brand-scope.util';
 import { alcanceDeMarca, combinar } from '../finance/alcance-de-marca';
 import { IncomeRecordService } from '../finance/income-record.service';
-import { porcentajeDelSocio } from '../finance/socio';
+import { NO_ES_COMISION_DEL_SOCIO } from '../finance/socio';
 import { ReferralsService } from '../referrals/referrals.service';
 import { CutoffService } from '../referrals/cutoff.service';
 import { recalcBatchTotal } from '../referrals/payout-batch.util';
@@ -74,8 +74,8 @@ import {
   ingresoDeParticipacion,
   negocioDeParticipacion,
 } from './participaciones';
-import { socioDeContabilidad, type SocioDeContabilidad } from './socio-de-contabilidad';
-import { CLAVE_CODIGO_SOCIO, PREFIJO_SOCIO } from '../referrals/comision-del-socio.service';
+import { type SocioDeContabilidad } from './socio-de-contabilidad';
+import { PREFIJO_SOCIO } from '../referrals/comision-del-socio.service';
 
 /** Filtros del reporte. Todas las fechas son días de Bogotá (YYYY-MM-DD). */
 export type Filtros = {
@@ -207,6 +207,10 @@ export class ReporteComisionesService {
       },
       // ADJUSTMENT no es una comisión (nunca se creó ninguno).
       { status: { not: CommissionStatus.ADJUSTMENT } },
+      // El SOCIO no es una comisión: su % de sociedad se calcula SOLO en
+      // Contabilidad (Javier, 2026-12-03). Fuera del reporte de comisiones,
+      // de los cortes y de los totales, siempre.
+      NO_ES_COMISION_DEL_SOCIO,
     ];
     const rango = rangoBogota(f.desde, f.hasta);
     if (rango) {
@@ -578,40 +582,13 @@ export class ReporteComisionesService {
    * monto que Contabilidad no paga. Con un filtro de colaborador o de otro
    * equipo no se muestra: no es de ese colaborador ni de ese equipo.
    */
-  private async socioDelPeriodo(f: Filtros): Promise<SocioDeContabilidad | null> {
-    if (f.colaborador || (f.equipo && f.equipo !== 'SOCIOS')) return null;
-    // Desde que el socio cobra por el corte de fin de mes (Javier, 2026-11-03)
-    // su parte ya es una fila real del reporte (`comision-del-socio.service`):
-    // mostrar además este dato sería enseñarla dos veces.
-    const activa = await this.sinTenant(() =>
-      this.prisma.setting.findUnique({ where: { key: CLAVE_CODIGO_SOCIO } }),
-    ).catch(() => null);
-    if (activa?.value?.trim()) return null;
-    const rango = rangoBogota(f.desde, f.hasta);
-    // `summary` acota con [gte, lte]; el rango de Bogotá es [gte, lt).
-    const to = rango?.lt ? new Date(rango.lt.getTime() - 1) : undefined;
-    try {
-      const [inc, porcentaje] = await this.sinTenant(() =>
-        Promise.all([
-          // La MISMA consulta con la que Contabilidad calcula la línea «Socio»
-          // (`FinanceReportService.summary`, solo Clubify): así el número del
-          // reporte y el de Contabilidad no pueden discrepar.
-          this.income.summary({ from: rango?.gte, to, onlyClubify: true }),
-          porcentajeDelSocio(this.prisma),
-        ]),
-      );
-      return socioDeContabilidad({
-        baseUsd: inc.baseDelSocioUsd,
-        porcentaje,
-        desde: f.desde,
-        hasta: f.hasta,
-        hoy: bogotaYmd(new Date()),
-      });
-    } catch (e) {
-      // Es un dato de referencia: si falla, el reporte de comisiones sigue.
-      this.logger.warn(`no se pudo leer la parte del socio: ${(e as Error).message}`);
-      return null;
-    }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  private async socioDelPeriodo(_f: Filtros): Promise<SocioDeContabilidad | null> {
+    // El socio ya NO aparece en el reporte de comisiones (Javier, 2026-12-03):
+    // su monto no es una comisión, es su % de sociedad, y se calcula SOLO en
+    // Contabilidad (la línea «Socio» de la cascada, sobre la utilidad del mes).
+    // Se deja el método para no cambiar la forma de `resumen`.
+    return null;
   }
 
   /** Cortes abiertos con dinero por pagar de cada colaborador (para «Registrar pago»). */
