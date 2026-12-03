@@ -16,6 +16,7 @@ import { SOLO_LO_COBRADO } from './categorias-de-ingreso';
 import { alcanceDeMarca, combinar } from './alcance-de-marca';
 import { NO_ES_COMISION_DEL_SOCIO, baseDelSocio, parteDelSocioDelMes, porcentajeDelSocio } from './socio';
 import { MES_INICIAL, mesesEntre } from './gastos-operativos';
+import { calcularEquilibrio } from './punto-de-equilibrio';
 
 /**
  * Los meses contables (Bogotá) que cubre un rango `[from, to)`. Sin `from`,
@@ -842,6 +843,94 @@ export class FinanceReportService {
       pagadoCortesUsd: round2(lista.reduce((a, c) => a + c.pagadoUsd, 0)),
       sinCorte: { count: sueltas.length, totalUsd: sinCorteUsd },
     };
+  }
+
+  // ── Punto de equilibrio ────────────────────────────────────────────────────
+
+  /**
+   * PUNTO DE EQUILIBRIO del mes (Sara, 2026-12-03): cuántas ventas hacen falta
+   * para no ganar ni perder. Fijos = egresos + gastos operativos + nómina (la
+   * nómina, si el mes no la tiene generada, del último mes que sí); variables =
+   * fee+impuesto (fijo, de los Settings) + comisiones (10 % por defecto). En el
+   * equilibrio la utilidad es 0, así que el socio también es 0. Ver
+   * `punto-de-equilibrio.ts`.
+   */
+  async puntoDeEquilibrio(onlyClubify: boolean, mesRaw?: string) {
+    const mes = mesRaw && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesRaw) ? mesRaw : mesContableActual();
+    const b = limitesDelMes(mes)!;
+    const wl = await alcanceDeMarca(this.prisma, onlyClubify);
+
+    const [feeImpuestoPct, comisionesPct, inc, exp, operativos, nomina] = await Promise.all([
+      this.feeImpuestoFijoPct(),
+      this.comisionesEquilibrioPct(),
+      this.income.summary({ from: b.from, to: b.to, onlyClubify }),
+      this.expense.summary({ from: b.from, to: b.to, onlyClubify }),
+      this.expense.gastosOperativosDelRango({ onlyClubify, from: b.from, to: b.to }),
+      this.nominaDelMesConRespaldo(wl, mes, b.to),
+    ]);
+
+    const costosFijosUsd = round2(exp.totalUsd + operativos.totalUsd + nomina.montoUsd);
+    const { margenContribucion, ventasEquilibrioUsd } = calcularEquilibrio({ costosFijosUsd, feeImpuestoPct, comisionesPct });
+    const ventasDelMesUsd = round2(inc.grossUsd);
+    const faltanUsd = ventasEquilibrioUsd != null ? round2(Math.max(ventasEquilibrioUsd - ventasDelMesUsd, 0)) : null;
+
+    return {
+      mes,
+      costosFijosUsd,
+      egresosUsd: round2(exp.totalUsd),
+      gastosOperativosUsd: round2(operativos.totalUsd),
+      nominaUsd: round2(nomina.montoUsd),
+      nominaDeMes: nomina.deMes,
+      nominaPrestada: nomina.deMes !== mes,
+      feeImpuestoPct,
+      comisionesPct,
+      margenContribucion,
+      ventasEquilibrioUsd,
+      ventasDelMesUsd,
+      faltanUsd,
+      alcanzado: ventasEquilibrioUsd != null && ventasDelMesUsd >= ventasEquilibrioUsd,
+    };
+  }
+
+  /** fee+impuesto FIJO: el de la venta típica (Hotmart) + IVA, de los Settings. */
+  private async feeImpuestoFijoPct(): Promise<number> {
+    const leer = async (key: string, def: number) => {
+      const crudo = (await this.prisma.setting.findUnique({ where: { key } }).catch(() => null))?.value;
+      const v = Number(String(crudo ?? '').replace(',', '.'));
+      return Number.isFinite(v) && v >= 0 ? v : def;
+    };
+    const fee = await leer('finance.gatewayFeePct.HOTMART', 8.6);
+    const tax = await leer('finance.taxPct', 19);
+    return Math.round((fee + tax) * 100) / 100;
+  }
+
+  /** % de comisiones para el equilibrio (Setting, o 10 por defecto). */
+  private async comisionesEquilibrioPct(): Promise<number> {
+    const crudo = (await this.prisma.setting.findUnique({ where: { key: 'contabilidad.equilibrio.comisionesPct' } }).catch(() => null))?.value;
+    const v = Number(String(crudo ?? '').replace(',', '.'));
+    return Number.isFinite(v) && v >= 0 ? v : 10;
+  }
+
+  /** La nómina del mes; si no la tiene, la del último mes que sí (Sara, 2026-12-03). */
+  private async nominaDelMesConRespaldo(
+    wl: Record<string, unknown>,
+    mes: string,
+    hasta: Date,
+  ): Promise<{ montoUsd: number; deMes: string }> {
+    const runs = await this.prisma.payrollRun.findMany({
+      where: combinar(wl, { OR: [{ periodEnd: { lte: hasta } }, { periodEnd: null, createdAt: { lte: hasta } }] }),
+      select: { periodEnd: true, createdAt: true, totalUsd: true },
+    });
+    const porMes = new Map<string, number>();
+    for (const r of runs) {
+      const m = mesContable(r.periodEnd ?? r.createdAt);
+      porMes.set(m, round2((porMes.get(m) ?? 0) + Number(r.totalUsd)));
+    }
+    const delMes = porMes.get(mes) ?? 0;
+    if (delMes > 0) return { montoUsd: delMes, deMes: mes };
+    const previos = [...porMes.keys()].filter((m) => m <= mes && (porMes.get(m) ?? 0) > 0).sort();
+    const ultimo = previos[previos.length - 1];
+    return ultimo ? { montoUsd: porMes.get(ultimo)!, deMes: ultimo } : { montoUsd: 0, deMes: mes };
   }
 
   // ── Fase 5 — Cierres contables ─────────────────────────────────────────────

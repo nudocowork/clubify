@@ -123,6 +123,15 @@ export class FinanceController {
     return this.report.panorama(scope !== 'all', period || 'todo');
   }
 
+  // ── Punto de equilibrio del mes ──────────────────────────────────────────
+  /** Cuántas ventas necesita el mes para no ganar ni perder. `mes` = YYYY-MM
+   *  (por defecto, el mes en curso). */
+  @Roles('SUPER_ADMIN')
+  @Get('equilibrio')
+  equilibrio(@Query('scope') scope?: string, @Query('mes') mes?: string) {
+    return this.report.puntoDeEquilibrio(scope !== 'all', mes);
+  }
+
   // ── Análisis financiero: los meses lado a lado ───────────────────────────
   /** `hasta` (YYYY-MM, por defecto el mes en curso) y `meses` hacia atrás
    *  (por defecto 6; «este año» pide de enero al mes en curso, así que en

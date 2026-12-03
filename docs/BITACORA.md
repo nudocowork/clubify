@@ -18092,3 +18092,29 @@ Verificado: `tsc` back en verde; vitest `src/reporte-comisiones` 77 en verde
 quitar del panel «Pendientes por asignar» lo marcado como venta directa (que no
 se quede en una lista), y discriminar las devoluciones en el desplegable del
 corte con el monto visible por fuera.
+
+## 2026-12-03 (215) — Punto de equilibrio del mes (Contabilidad)
+
+**Código SIN desplegar.** Método: Sara (PDF 20, Opción A, margen de contribución).
+
+- `punto-de-equilibrio.ts`: `calcularEquilibrio({costosFijosUsd, feeImpuestoPct, comisionesPct})`
+  → margen = 1 − (fee+imp)/100 − comisiones/100; ventas = fijos ÷ margen. Si el
+  variable ≥ 100 %, no hay equilibrio (null). + pruebas.
+- `FinanceReportService.puntoDeEquilibrio(onlyClubify, mes)`:
+  - fijos = egresos + gastos operativos + nómina; la NÓMINA, si el mes no la
+    tiene generada, se toma del último mes que sí (campo `nominaPrestada`).
+  - fee+imp FIJO de los Settings: `finance.gatewayFeePct.HOTMART` (8,6) +
+    `finance.taxPct` (19) = 27,6 %. Comisiones 10 % (Setting
+    `contabilidad.equilibrio.comisionesPct`, por defecto 10).
+  - devuelve ventasEquilibrioUsd, ventasDelMesUsd, faltanUsd, alcanzado, margen.
+- Endpoint `GET admin/contabilidad/equilibrio?scope&mes`.
+- Front: `PuntoDeEquilibrio.tsx` en el resumen del mes (barra de avance + desglose).
+- Confirmado a Sara: fee+imp 27,6 %, comisiones 10 % (promedio real últimos 3
+  meses ~12-14 %, le avisé). Ejemplo nov: fijos ~$3.872 → equilibrio ~$6.205
+  (vendió $3.424 → pérdida, cuadra).
+
+Verificado: `tsc` back+front verde; vitest `src/finance` 157 en verde.
+
+**Pendiente de Sara (PDF 20), sin empezar:** quitar del panel «Pendientes por
+asignar» lo marcado como venta directa; discriminar devoluciones en el
+desplegable del corte con el monto a la vista.

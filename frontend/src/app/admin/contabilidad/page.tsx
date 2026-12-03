@@ -9,6 +9,7 @@ import {
 import { api } from '@/lib/api';
 import { toast } from '@/components/Toast';
 import { GastosOperativosMeses } from '@/components/contabilidad/GastosOperativosMeses';
+import { PuntoDeEquilibrio } from '@/components/contabilidad/PuntoDeEquilibrio';
 import { AnalisisFinanciero } from '@/components/contabilidad/AnalisisFinanciero';
 import {
   SelectorPeriodo,
@@ -69,7 +70,7 @@ type MovResp = { movements: Mov[]; summary: { ingresosUsd: number; egresosUsd: n
 
 const fmtDate = (s: string) => new Date(s).toLocaleDateString('es-CO', { day: '2-digit', month: 'short' });
 
-const GATEWAY_BDG: Record<string, string> = { HOTMART: 'bg-slate-100 text-slate-700', STRIPE: 'bg-indigo-100 text-indigo-700', CROSS: 'bg-blue-100 text-blue-700', MANUAL: 'bg-amber-100 text-amber-800', MERCADOPAGO: 'bg-sky-100 text-sky-700' };
+const GATEWAY_BDG: Record<string, string> = { HOTMART: 'bg-slate-100 text-slate-700', STRIPE: 'bg-indigo-100 text-indigo-700', CROSS: 'bg-blue-100 text-blue-700', WHOP: 'bg-orange-100 text-orange-700', MANUAL: 'bg-amber-100 text-amber-800', MERCADOPAGO: 'bg-sky-100 text-sky-700' };
 const RECON_BDG: Record<string, { cls: string; label: string }> = { RECONCILED: { cls: 'bg-emerald-100 text-emerald-700', label: 'Conciliado' }, REVIEW: { cls: 'bg-amber-100 text-amber-800', label: 'Revisar' }, PENDING: { cls: 'bg-slate-200 text-slate-600', label: 'Sin conciliar' } };
 /** Clase de ingreso. `null` es una fila anterior a que existiera la columna. */
 const CAT_BDG: Record<string, { cls: string; label: string }> = {
@@ -854,11 +855,14 @@ export default function ContabilidadPage() {
                enterrada al final y con la serie en una tabla. ===== */}
           {tab === 'resumen' && (
             !panorama ? <div className="card card-pad text-center text-mute">Sin datos.</div> : (
-              <PanoramaPeriodo
-                datos={panorama}
-                nombrePeriodo={nombreDePeriodo(periodo)}
-                nombreAnterior={panorama.anterior ? nombreDePeriodo(panorama.anterior.period) : null}
-              />
+              <>
+                <PanoramaPeriodo
+                  datos={panorama}
+                  nombrePeriodo={nombreDePeriodo(periodo)}
+                  nombreAnterior={panorama.anterior ? nombreDePeriodo(panorama.anterior.period) : null}
+                />
+                <PuntoDeEquilibrio scope={scope} mes={periodo} />
+              </>
             )
           )}
 
