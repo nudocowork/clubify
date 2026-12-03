@@ -116,33 +116,24 @@ export function totalDelMes(gastos: GastoOperativo[], mes: string): number {
 
 /**
  * Cambia el valor desde `mes` en adelante, hasta el siguiente cambio que ya
- * existiera. Los meses anteriores no se mueven: es lo que Javier pidió («poder
- * modificar los valores para meses futuros»), y un mes ya pasado o cerrado no
- * puede cambiar de utilidad por tocar una cifra de diciembre.
+ * existiera. Los meses anteriores no se mueven. Quién PUEDE tocar un mes lo
+ * decide el estado del cierre (Javier, PDF 2026-12-03: un mes que no se ha
+ * cerrado se edita; uno cerrado, no, salvo que se reabra) — ese candado va en
+ * `ExpenseService`, aquí solo se valida el formato y el monto.
  */
 export function cambiarDesde(
   g: GastoOperativo,
   mes: string,
   montoUsd: number,
-  mesActual: string,
 ): Historial {
   if (!esMes(mes)) throw new Error('El mes va en formato AAAA-MM.');
-  if (mes < mesActual) {
-    throw new Error('Solo se cambian el mes en curso y los que vienen: los meses pasados se quedan como fueron.');
-  }
   if (!Number.isFinite(montoUsd) || montoUsd < 0) throw new Error('El monto debe ser un número mayor o igual a 0.');
   return { ...g.historial, [mes]: r2(montoUsd) };
 }
 
-/**
- * Valida el mes de baja de un gasto: igual que un cambio de monto, solo el mes
- * en curso y los que vienen (un mes ya cerrado no cambia de utilidad porque hoy
- * se elimine un gasto). Devuelve el mes normalizado.
- */
-export function bajaDesdeValida(mes: string, mesActual: string): string {
+/** Valida el formato del mes de baja (AAAA-MM) y lo devuelve normalizado. El
+ *  candado por cierre lo aplica `ExpenseService`. */
+export function bajaDesdeValida(mes: string): string {
   if (!esMes(mes)) throw new Error('El mes va en formato AAAA-MM.');
-  if (mes < mesActual) {
-    throw new Error('Solo se da de baja el mes en curso o uno futuro: los meses pasados se quedan como fueron.');
-  }
   return mes;
 }

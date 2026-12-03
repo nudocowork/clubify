@@ -20,9 +20,11 @@ describe('gastos operativos', () => {
     expect(montoDelMes(g, '2027-03')).toBe(180);
   });
 
-  it('no deja cambiar un mes que ya pasó', () => {
-    expect(() => cambiarDesde(vercel(), '2026-10', 10, '2026-11')).toThrow(/pasados/);
-    expect(cambiarDesde(vercel(), '2026-11', 10, '2026-11')).toEqual({ '2026-11': 10 });
+  it('fija el monto desde cualquier mes válido (el candado por cierre lo pone el servicio)', () => {
+    expect(cambiarDesde(vercel(), '2026-11', 10)).toEqual({ '2026-11': 10 });
+    expect(cambiarDesde(vercel(), '2026-10', 10)).toEqual({ '2026-10': 10 });
+    expect(() => cambiarDesde(vercel(), '2026-13', 10)).toThrow(/AAAA-MM/);
+    expect(() => cambiarDesde(vercel(), '2026-11', -5)).toThrow(/mayor o igual/);
   });
 
   it('pasa quincenal y anual a su valor mensual', () => {
@@ -63,9 +65,9 @@ describe('gastos operativos', () => {
     expect(montoDelMes(vercel({}, { bajaMes: 'basura' }), '2026-12')).toBe(150);
   });
 
-  it('solo se da de baja el mes en curso o uno futuro', () => {
-    expect(() => bajaDesdeValida('2026-10', '2026-11')).toThrow(/pasados/);
-    expect(bajaDesdeValida('2026-11', '2026-11')).toBe('2026-11');
-    expect(bajaDesdeValida('2027-03', '2026-11')).toBe('2027-03');
+  it('la baja valida el formato del mes (el candado por cierre lo pone el servicio)', () => {
+    expect(bajaDesdeValida('2026-11')).toBe('2026-11');
+    expect(bajaDesdeValida('2026-10')).toBe('2026-10');
+    expect(() => bajaDesdeValida('basura')).toThrow(/AAAA-MM/);
   });
 });

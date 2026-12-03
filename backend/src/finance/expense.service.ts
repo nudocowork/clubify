@@ -347,7 +347,10 @@ export class ExpenseService {
   async gastosDelMes(onlyClubify: boolean, mesRaw?: string) {
     const actual = mesContableActual();
     const mes = mesRaw && esMes(mesRaw) ? mesRaw : actual;
-    const gastos = await this.gastosOperativos(onlyClubify);
+    const [gastos, cerrado] = await Promise.all([
+      this.gastosOperativos(onlyClubify),
+      this.mesEstaCerrado(mes),
+    ]);
     const filas = gastos
       .filter((g) => g.active && !(g.bajaMes && mes >= g.bajaMes))
       .map((g) => ({
@@ -362,11 +365,31 @@ export class ExpenseService {
     return {
       mes,
       mesActual: actual,
-      editable: mes >= actual,
+      // Se edita mientras el mes NO esté cerrado (Javier, 2026-12-03): un mes
+      // pasado pero abierto sí; uno cerrado no, hasta que se reabra en Cierres.
+      editable: !cerrado,
+      cerrado,
       esInicial: mes <= MES_INICIAL,
       gastos: filas,
       totalUsd: filas.reduce((a, g) => Math.round((a + g.montoUsd) * 100) / 100, 0),
     };
+  }
+
+  /**
+   * Un mes está CERRADO si hay un `FinancialClose` para ese período (en
+   * cualquier scope): su cascada ya quedó congelada y tocar un costo operativo
+   * la descuadraría. Se reabre borrando el cierre (DELETE cierres/:id).
+   */
+  private async mesEstaCerrado(mes: string): Promise<boolean> {
+    const c = await this.prisma.financialClose.findFirst({ where: { period: mes }, select: { id: true } });
+    return !!c;
+  }
+
+  /** Error estándar cuando se intenta tocar un mes cerrado. */
+  private noSePuedeMesCerrado(): never {
+    throw new BadRequestException(
+      'Ese mes ya está cerrado en Contabilidad. Reábrelo en «Cierres» para poder editar sus costos operativos.',
+    );
   }
 
   /**
@@ -378,10 +401,11 @@ export class ExpenseService {
     if (!existe) throw new BadRequestException('Ese gasto operativo no existe.');
     let mesOk: string;
     try {
-      mesOk = bajaDesdeValida(mes, mesContableActual());
+      mesOk = bajaDesdeValida(mes);
     } catch (e) {
       throw new BadRequestException((e as Error).message);
     }
+    if (await this.mesEstaCerrado(mesOk)) this.noSePuedeMesCerrado();
     const key = `${PREFIJO_BAJA}${id}`;
     await this.prisma.setting.upsert({ where: { key }, update: { value: mesOk }, create: { key, value: mesOk } });
     return { ok: true as const, bajaMes: mesOk };
@@ -399,10 +423,11 @@ export class ExpenseService {
     if (!g) throw new BadRequestException('Ese gasto operativo no existe.');
     let historial;
     try {
-      historial = cambiarDesde(g, mes, Number(montoUsd), mesContableActual());
+      historial = cambiarDesde(g, mes, Number(montoUsd));
     } catch (e) {
       throw new BadRequestException((e as Error).message);
     }
+    if (await this.mesEstaCerrado(mes)) this.noSePuedeMesCerrado();
     const key = `${PREFIJO_HISTORIAL}${id}`;
     const value = JSON.stringify(historial);
     await this.prisma.setting.upsert({ where: { key }, update: { value }, create: { key, value } });

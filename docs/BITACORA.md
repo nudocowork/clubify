@@ -18038,3 +18038,25 @@ pantalla vacía.
 - Nota: el aviso al equipo de «pago sin cuenta» va solo a Javier y Jhon, NO a un
   grupo (hoy no hay grupo configurado). Si se quiere, se agrega el número del
   grupo en /admin/integrations → Avisos al equipo, marca «Pago sin cuenta».
+
+## 2026-12-03 (213) — Costos operativos editables mientras el mes esté ABIERTO
+
+**Código SIN desplegar. Punto de equilibrio: a la espera de que Sara confirme el método.**
+
+- **Gastos operativos:** el candado pasó de «solo el mes en curso o uno futuro» a
+  **«mientras el mes NO esté cerrado»** (Javier, 2026-12-03). Un mes pasado pero
+  abierto SÍ se edita; un mes cerrado (hay `FinancialClose` para ese período) no,
+  hasta reabrirlo en Cierres (DELETE cierres/:id borra el snapshot).
+  - `cambiarDesde`/`bajaDesdeValida` ya no reciben `mesActual` (solo validan
+    formato/monto); el candado por cierre vive en `ExpenseService.mesEstaCerrado`.
+  - `gastosDelMes` devuelve `editable = !cerrado` y `cerrado`.
+  - Pruebas: `gastos-operativos-cierre.spec.ts` (3) + actualizadas las de las
+    funciones puras. `tsc` back en verde.
+- **Punto de equilibrio (pendiente):** Javier pidió preguntarle a Sara el método.
+  Enviado a Sara por SMS (línea Clubify) el 2026-12-03. Opciones:
+  A) margen de contribución: fijos (egresos+operativos+nómina) ÷ (1 − fee − impuesto − %comisiones de los últimos 3 meses); socio = 0 en el equilibrio.
+  B) simple: (egresos+operativos+nómina+comisiones del mes) ÷ (1 − fee − impuesto).
+  Se construye cuando Sara responda.
+
+**Abierto de antes (decide Javier):** anular la comisión SOCIO-2026-11 de $248,30
+(noviembre dio pérdida → el socio aporta, no cobra).

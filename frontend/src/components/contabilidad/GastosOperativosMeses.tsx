@@ -8,6 +8,7 @@ type Mes = {
   mes: string;
   mesActual: string;
   editable: boolean;
+  cerrado?: boolean;
   esInicial: boolean;
   gastos: Array<{
     id: string;
@@ -127,7 +128,7 @@ export function GastosOperativosMeses({
         <div className="text-xs text-mute">
           {d.editable
             ? 'Toca un monto para cambiarlo desde este mes; «Eliminar» lo quita de este mes en adelante.'
-            : 'Mes ya pasado: se muestra como fue, no se edita.'}
+            : 'Mes cerrado: se muestra como quedó. Reábrelo en «Cierres» para editar sus costos.'}
         </div>
       </div>
 
