@@ -29,11 +29,39 @@ import { SOLO_LO_COBRADO } from '../finance/categorias-de-ingreso';
  * que pudiera fallar. `deriveRenewalState` lo ve como SUSPENDIDO y sumaba el
  * precio de un plan que jamás contrató.
  *
+ * Un SUSPENDIDO de hace más de un mes tampoco sale de "No procesados": ya es
+ * churn y no una cuenta por cobrar (Javier, 2026-12-04). Ver
+ * `suspensionOlvidada`; la MISMA regla en la tarjeta y en su lista.
+ *
  * Todo respeta el aislamiento por marca (wlId): null = Clubify/global.
  */
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const num = (x: unknown) => (x == null ? 0 : Number(x));
+
+/**
+ * Un negocio suspendido hace más de un mes ya es churn, no una cuenta por
+ * cobrar: sale del bucket "No procesados" (Javier, 2026-12-04). Antes el panel
+ * sumaba el precio del plan de suspensiones de hace meses como si fueran dinero
+ * pendiente, inflando una cifra que no iba a entrar nunca.
+ *
+ * Se data por `suspendedAt` (lo escriben el cron de trials y la cancelación);
+ * si falta —datos legacy— cae al vencimiento/fallo para no quedar sin fecha.
+ */
+const DIAS_PARA_OLVIDAR_SUSPENSION = 30;
+function fechaDeSuspension(t: {
+  suspendedAt: Date | null;
+  firstFailedAt?: Date | null;
+  currentPeriodEnd: Date | null;
+}): Date | null {
+  return t.suspendedAt ?? t.firstFailedAt ?? t.currentPeriodEnd ?? null;
+}
+function suspensionOlvidada(ref: Date | null, now: Date): boolean {
+  return (
+    ref != null &&
+    now.getTime() - ref.getTime() > DIAS_PARA_OLVIDAR_SUSPENSION * 24 * 60 * 60 * 1000
+  );
+}
 
 export type CobrosBucket = 'proximos' | 'procesados' | 'no-procesados' | 'canceladas';
 
@@ -247,6 +275,7 @@ export class CobrosService {
         proxCount++;
         proxAmt += this.amountForTenant(t, canonical);
       } else if (r.state === 'EN_GRACIA' || r.state === 'SUSPENDIDO') {
+        if (r.state === 'SUSPENDIDO' && suspensionOlvidada(fechaDeSuspension(t), now)) continue;
         failCount++;
         failAmt += this.amountForTenant(t, canonical);
       }
@@ -269,6 +298,7 @@ export class CobrosService {
         proxCount++;
         proxAmt += this.amountForGroup(g, canonical);
       } else if (r.state === 'EN_GRACIA' || r.state === 'SUSPENDIDO') {
+        if (r.state === 'SUSPENDIDO' && suspensionOlvidada(g.suspendedAt ?? g.currentPeriodEnd, now)) continue;
         failCount++;
         failAmt += this.amountForGroup(g, canonical);
       }
@@ -453,15 +483,17 @@ export class CobrosService {
         CobroFallidoRow,
         'diasVencidos' | 'estado' | 'graceLabel' | 'graceDaysLeft' | 'fechaSuspension'
       >,
+      suspendedAt: Date | null,
     ) => {
       if (r.state !== 'EN_GRACIA' && r.state !== 'SUSPENDIDO') return;
-      // Filtro de rango: los SUSPENDIDO viejos (fuera de la ventana) no saturan.
-      if (
-        r.state === 'SUSPENDIDO' &&
-        base.fechaPrevista &&
-        base.fechaPrevista.getTime() < cutoff.getTime()
-      )
-        return;
+      if (r.state === 'SUSPENDIDO') {
+        // Regla de negocio (Javier, 2026-12-04): un suspendido de hace más de
+        // un mes ya es churn, no cuenta por cobrar — fuera del bucket. Misma
+        // regla que la tarjeta, así el conteo y la lista cuadran.
+        if (suspensionOlvidada(suspendedAt ?? base.fechaPrevista, now)) return;
+        // Filtro de ventana de la UI: los SUSPENDIDO fuera de la ventana no saturan.
+        if (base.fechaPrevista && base.fechaPrevista.getTime() < cutoff.getTime()) return;
+      }
       rows.push({
         ...base,
         diasVencidos: r.daysOverdue,
@@ -486,7 +518,7 @@ export class CobrosService {
         montoUsd: round2(this.amountForTenant(t, canonical)),
         metodo: this.metodoTenant(t),
         ultimoIntento: t.lastPaymentAttemptAt ?? t.currentPeriodEnd,
-      });
+      }, t.suspendedAt);
     }
     for (const g of groups) {
       const r = deriveRenewalState(
@@ -513,7 +545,7 @@ export class CobrosService {
         montoUsd: round2(this.amountForGroup(g, canonical)),
         metodo: 'Hotmart',
         ultimoIntento: g.currentPeriodEnd,
-      });
+      }, g.suspendedAt);
     }
     // Más urgentes primero: más días vencidos arriba.
     rows.sort((a, b) => b.diasVencidos - a.diasVencidos);
