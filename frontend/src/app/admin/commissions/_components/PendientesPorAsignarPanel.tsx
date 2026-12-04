@@ -28,6 +28,7 @@ const PASARELA: Record<string, string> = {
   HOTMART: 'Hotmart',
   STRIPE: 'Stripe',
   CROSS: 'Cross',
+  WHOP: 'Whop',
   MANUAL: 'Pago manual',
   MERCADOPAGO: 'Mercado Pago',
 };
@@ -190,17 +191,17 @@ function FilaPendiente({
  */
 export default function PendientesPorAsignarPanel() {
   const [pendientes, setPendientes] = useState<Pendiente[]>([]);
-  const [directas, setDirectas] = useState<VentaDirecta[]>([]);
   const [cargado, setCargado] = useState(false);
   const [visible, setVisible] = useState(false);
   const [abierto, setAbierto] = useState(true);
-  const [verDirectas, setVerDirectas] = useState(false);
 
   const cargar = useCallback(() => {
-    api<{ pendientes: Pendiente[]; ventasDirectas: VentaDirecta[] }>('/admin/pendientes-por-asignar')
+    // Ya no se lee `ventasDirectas`: al marcar una venta directa queda asignada
+    // y desaparece del panel (Sara, 2026-12-03: con muchas, una lista que crece
+    // es insostenible). Si hace falta cambiarla, se hace desde la ficha.
+    api<{ pendientes: Pendiente[] }>('/admin/pendientes-por-asignar')
       .then((r) => {
         setPendientes(r?.pendientes ?? []);
-        setDirectas(r?.ventasDirectas ?? []);
         setVisible(true);
       })
       .catch(() => setVisible(false))
@@ -212,7 +213,7 @@ export default function PendientesPorAsignarPanel() {
   }, [cargar]);
 
   if (!cargado || !visible) return null;
-  if (pendientes.length === 0 && directas.length === 0) return null;
+  if (pendientes.length === 0) return null;
 
   const hayPendientes = pendientes.length > 0;
   return (
@@ -253,28 +254,6 @@ export default function PendientesPorAsignarPanel() {
           {pendientes.map((p) => (
             <FilaPendiente key={p.tenantId} fila={p} modo="pendiente" onListo={cargar} />
           ))}
-
-          {directas.length > 0 && (
-            <div className="pt-2">
-              <button
-                onClick={() => setVerDirectas((v) => !v)}
-                className="text-xs font-semibold text-mute hover:text-ink"
-              >
-                {verDirectas ? '▲' : '▼'} Ventas directas ({directas.length})
-              </button>
-              {verDirectas && (
-                <div className="mt-2 space-y-2">
-                  <p className="text-xs text-mute">
-                    Vendidos por la empresa, sin comisión. Si en realidad lo trajo alguien, asígnale
-                    su vendedor y la comisión del ciclo en curso se genera como en cualquier asignación.
-                  </p>
-                  {directas.map((d) => (
-                    <FilaPendiente key={d.tenantId} fila={d} modo="directa" onListo={cargar} />
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
         </div>
       )}
     </div>

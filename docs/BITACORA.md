@@ -18118,3 +18118,23 @@ Verificado: `tsc` back+front verde; vitest `src/finance` 157 en verde.
 **Pendiente de Sara (PDF 20), sin empezar:** quitar del panel «Pendientes por
 asignar» lo marcado como venta directa; discriminar devoluciones en el
 desplegable del corte con el monto a la vista.
+
+## 2026-12-03 (216) — Venta directa fuera del panel + devoluciones discriminadas en el corte
+
+**Código SIN desplegar.** Dos puntos de la nota de Sara (PDF 20).
+
+- **Venta directa:** al marcar un negocio como venta directa queda asignado y
+  YA NO se muestra en «Pendientes por asignar» (Sara: con muchas, la lista crece
+  sin control). `pendientes-por-asignar.service` ya no arma `ventasDirectas`
+  (solo las excluye de pendientes); el panel quitó la sección «Ventas directas».
+  Para cambiar una se usa la ficha del negocio. Prueba actualizada.
+- **Devoluciones discriminadas en el corte:** el backend ya traía `p.ajustes`
+  (cada descuento por devolución con su monto y nota); el front no lo mostraba.
+  Ahora el desplegable de cada persona lista las devoluciones (↩, en rojo) y una
+  fila «Total a transferir». El monto total ya se veía por fuera (descuentoUsd).
+
+Verificado: `tsc` back+front verde; vitest `src/referrals/pendiente-por-asignar` 23 en verde.
+
+**Nota:** el socio (el ejemplo que Sara marcó) ya salió del corte en la entrega
+214, así que el ejemplo de la imagen ya no aplica; la discriminación de
+devoluciones queda para cualquier otra persona con ajustes.

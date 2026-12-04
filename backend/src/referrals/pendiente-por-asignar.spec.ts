@@ -312,7 +312,7 @@ describe('PendientesPorAsignarService', () => {
     expect(r.ventasDirectas).toEqual([]);
   });
 
-  it('el socio no lo saca de pendientes; la venta directa sí, y lo lista aparte', async () => {
+  it('el socio no lo saca de pendientes; la venta directa sí, y YA NO se lista', async () => {
     const socio = servicioCon({
       usos: [{ tenantId: 't-habibi', createdAt: SEP_17, referralCode: { code: 'SOCIO1', role: 'SOCIO', isActive: true } }],
     });
@@ -324,8 +324,10 @@ describe('PendientesPorAsignarService', () => {
       ],
     });
     const r = await vd.svc.listar();
+    // Al marcarla venta directa queda asignada: sale de pendientes y ya no se
+    // devuelve en ninguna lista (Sara, 2026-12-03). El panel queda limpio.
     expect(r.pendientes).toEqual([]);
-    expect(r.ventasDirectas.map((v) => v.brandName)).toEqual(['Habibi Bar Cantina']);
+    expect(r.ventasDirectas).toEqual([]);
   });
 
   it('crea el código de venta directa la primera vez, con los datos seguros', async () => {

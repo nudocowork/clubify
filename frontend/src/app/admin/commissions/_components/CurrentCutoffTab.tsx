@@ -69,6 +69,8 @@ export type CutoffPerson = {
   brutoUsd?: number;
   /** Comisiones ya pagadas cuyo cobro se devolvió: se descuentan al pagarle. */
   descuentoUsd?: number;
+  /** El detalle de ese descuento, para discriminarlo en el desplegable. */
+  ajustes?: Array<{ id: string; montoUsd: number; nota: string | null }>;
   commissions: CutoffCommission[];
 };
 
@@ -608,6 +610,27 @@ export default function CurrentCutoffTab() {
                                   </td>
                                 </tr>
                               ))}
+                              {/* Devoluciones DISCRIMINADAS (Sara, 2026-12-03):
+                                  cada descuento por devolución, con su detalle; el
+                                  total ya se ve por fuera de la fila. */}
+                              {(p.ajustes ?? []).map((a) => (
+                                <tr key={a.id} className="text-red-600">
+                                  <td className="py-1" />
+                                  <td className="py-1" colSpan={3}>
+                                    ↩ Devolución{a.nota ? ` · ${a.nota}` : ''}
+                                  </td>
+                                  <td className="py-1 text-right font-semibold">
+                                    {fmtUsd(a.montoUsd)}
+                                  </td>
+                                </tr>
+                              ))}
+                              {(p.descuentoUsd ?? 0) > 0 && (
+                                <tr className="border-t border-line2 font-semibold">
+                                  <td className="py-1" />
+                                  <td className="py-1" colSpan={3}>Total a transferir (comisiones − devoluciones)</td>
+                                  <td className="py-1 text-right">{fmtUsd(p.totalUsd)}</td>
+                                </tr>
+                              )}
                             </tbody>
                           </table>
                         </td>

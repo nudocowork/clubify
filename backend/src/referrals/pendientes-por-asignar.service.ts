@@ -225,9 +225,11 @@ export class PendientesPorAsignarService {
         cobros: suyos.length,
         totalUsd: Math.round(suyos.reduce((s, c) => s + c.grossUsd, 0) * 100) / 100,
       };
-      const marcado = ventaDirectaDesde.get(t.id);
-      if (marcado) {
-        ventasDirectas.push({ ...base, marcadoEl: marcado.toISOString() });
+      // Marcado como venta directa: queda asignado y YA NO se muestra en el
+      // panel (Sara, 2026-12-03: una lista que crece con cada venta directa es
+      // insostenible). Se excluye de «pendientes» y no se devuelve en ninguna
+      // lista. Para cambiarlo se usa la ficha del negocio.
+      if (ventaDirectaDesde.has(t.id)) {
         continue;
       }
       if (
