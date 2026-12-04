@@ -19,6 +19,7 @@ import { ReferralsService } from './referrals.service';
 import { batchTotal, recalcBatchTotal } from './payout-batch.util';
 import { nombreDePlan } from './plan-label';
 import { revisarComprobante } from './comprobante-de-pago';
+import { notaConNombreDeNegocio } from '../billing/revertir-devolucion';
 import {
   addDaysYmd,
   bogotaDayEndUtc,
@@ -2093,8 +2094,13 @@ export class CutoffService {
         ...brandCommWhere,
       },
       orderBy: { createdAt: 'asc' },
-      select: { id: true, amount: true, notes: true, recipientCodeId: true },
+      select: { id: true, amount: true, notes: true, recipientCodeId: true, externalTxId: true },
     });
+    // La nota de un ajuste de devolución nace con el código de pasarela («del
+    // pago HPO032012122»). Javier (2026-12-04): en la lista se debe ver el
+    // NOMBRE DEL NEGOCIO, no el código. Se resuelve aquí, al pintar, así vale
+    // también para los ajustes ya guardados (el código sigue en `externalTxId`).
+    const negocioPorTx = await this.negociosDeLosAjustes(ajustes);
     for (const p of people) {
       const suyos = ajustes.filter((a) => a.recipientCodeId === p.codeId);
       if (!suyos.length) continue;
@@ -2102,8 +2108,49 @@ export class CutoffService {
       p.brutoUsd = p.totalUsd;
       p.descuentoUsd = round2(Math.min(debe, p.totalUsd));
       p.totalUsd = round2(p.totalUsd - p.descuentoUsd);
-      p.ajustes = suyos.map((a) => ({ id: a.id, montoUsd: round2(Number(a.amount)), nota: a.notes }));
+      p.ajustes = suyos.map((a) => ({
+        id: a.id,
+        montoUsd: round2(Number(a.amount)),
+        nota: notaConNombreDeNegocio(a.notes, a.externalTxId, negocioPorTx.get(a.externalTxId ?? '')),
+      }));
     }
+  }
+
+  /**
+   * Mapa `externalTxId → nombre del negocio` para las notas de devolución.
+   * Fuente: el snapshot `brandName` del ingreso (sobrevive aunque el negocio se
+   * borre o se renombre). Para ingresos viejos sin snapshot, cae al Tenant.
+   */
+  private async negociosDeLosAjustes(
+    ajustes: Array<{ externalTxId: string | null }>,
+  ): Promise<Map<string, string>> {
+    const txs = [...new Set(ajustes.map((a) => a.externalTxId).filter((x): x is string => !!x))];
+    const mapa = new Map<string, string>();
+    if (!txs.length) return mapa;
+    const ingresos = await this.prisma.incomeRecord.findMany({
+      where: { externalTxId: { in: txs } },
+      select: { externalTxId: true, brandName: true, tenantId: true },
+    });
+    const sinSnapshot: Array<{ tx: string; tenantId: string }> = [];
+    for (const i of ingresos) {
+      if (i.brandName) {
+        if (!mapa.has(i.externalTxId)) mapa.set(i.externalTxId, i.brandName);
+      } else if (i.tenantId) {
+        sinSnapshot.push({ tx: i.externalTxId, tenantId: i.tenantId });
+      }
+    }
+    if (sinSnapshot.length) {
+      const tenants = await this.prisma.tenant.findMany({
+        where: { id: { in: [...new Set(sinSnapshot.map((s) => s.tenantId))] } },
+        select: { id: true, brandName: true },
+      });
+      const nombrePorTenant = new Map(tenants.map((t) => [t.id, t.brandName]));
+      for (const s of sinSnapshot) {
+        const n = nombrePorTenant.get(s.tenantId);
+        if (n && !mapa.has(s.tx)) mapa.set(s.tx, n);
+      }
+    }
+    return mapa;
   }
 
   /**

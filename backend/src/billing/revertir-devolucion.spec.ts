@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { claveDelAjuste, elegirPagoSustituto, revertirComisionesDeDevolucion } from './revertir-devolucion';
+import {
+  claveDelAjuste,
+  elegirPagoSustituto,
+  notaConNombreDeNegocio,
+  notaDelAjuste,
+  revertirComisionesDeDevolucion,
+} from './revertir-devolucion';
 
 /**
  * Reversión de comisiones de un pago devuelto (Javier, 2026-11-23).
@@ -381,5 +387,30 @@ describe('elegirPagoSustituto', () => {
   it('cobro doble de Hotmart: el que se quedó sustituye al reembolsado', () => {
     const s = elegirPagoSustituto(dev, [{ ...base, externalTxId: 'HP2', gateway: 'HOTMART', saleDate: dias(0.01) }]);
     expect(s?.gateway).toBe('HOTMART');
+  });
+});
+
+describe('notaConNombreDeNegocio — se ve el negocio, no el código de Hotmart', () => {
+  // Anclado al formato real: si `notaDelAjuste` cambia su literal «del pago …»,
+  // esta prueba se cae y avisa que la reescritura quedó desalineada.
+  const nota = notaDelAjuste('REEMBOLSO', TX, 'c07f4a2fd0000', 3, AHORA, '2 % de equipo sobre $150.00');
+
+  it('cambia «del pago <código>» por «de <negocio>» y deja el resto intacto', () => {
+    const r = notaConNombreDeNegocio(nota, TX, 'La Gloriosa');
+    expect(r).toContain('reembolso de La Gloriosa (');
+    expect(r).not.toContain(TX);
+    expect(r).toContain('2 % de equipo sobre $150.00');
+    expect(r).toContain('se descuenta del siguiente corte');
+  });
+
+  it('sin negocio, sin código o sin nota: la devuelve igual', () => {
+    expect(notaConNombreDeNegocio(nota, TX, null)).toBe(nota);
+    expect(notaConNombreDeNegocio(nota, null, 'La Gloriosa')).toBe(nota);
+    expect(notaConNombreDeNegocio(null, TX, 'La Gloriosa')).toBeNull();
+  });
+
+  it('nota que no trae el patrón (otra clase de ajuste): intacta', () => {
+    const otra = '[2026-12-01] Pausada en CORTE-123: pasa a CORTE-456';
+    expect(notaConNombreDeNegocio(otra, TX, 'La Gloriosa')).toBe(otra);
   });
 });

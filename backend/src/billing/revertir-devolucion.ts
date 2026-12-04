@@ -237,6 +237,24 @@ export function notaDelAjuste(
 }
 
 /**
+ * Al pintar el corte, cambia «del pago <código>» por «de <negocio>» (Javier,
+ * 2026-12-04): en la lista de devoluciones se debe ver el NOMBRE DEL NEGOCIO,
+ * no el código de Hotmart —ese código no dice a qué negocio se devolvió—. Se
+ * resuelve al mostrar, no se reescribe lo guardado: vale también para los
+ * ajustes viejos y el código sigue en `externalTxId` para auditoría. Debe usar
+ * el mismo literal `del pago ${tx}` que `notaDelAjuste`, por eso vive aquí.
+ * Si no hay negocio resuelto o la nota no trae ese patrón, la devuelve igual.
+ */
+export function notaConNombreDeNegocio(
+  nota: string | null,
+  tx: string | null,
+  negocio: string | null | undefined,
+): string | null {
+  if (!nota || !tx || !negocio) return nota;
+  return nota.split(`del pago ${tx}`).join(`de ${negocio}`);
+}
+
+/**
  * Crea el ajuste negativo, o reconoce que ya existía. El índice único parcial
  * sobre `periodKey` es lo que lo hace seguro ante dos pasadas simultáneas: no
  * se lee antes de escribir, se escribe y se mira si chocó.
