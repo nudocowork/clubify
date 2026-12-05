@@ -10,7 +10,7 @@
 
 ## 2026-12-05 (211) — Citas: el SMS va solo al negocio; push al cliente con tarjeta
 
-**Commiteado y empujado, SIN desplegar. La migración de producción YA está aplicada** (`Appointment.customerEmail`).
+**DESPLEGADO 2026-12-05** (backend `3b1ecab` y frontend; verificado en el dominio). Migración `Appointment.customerEmail` aplicada antes. Ojo: los dos primeros deploys del backend fallaron por un error de tipos en `avisos-de-cita.spec.ts` (`nest build` compila los specs) y durante ~20 min el frontend nuevo convivió con el backend viejo: reservas con correo daban 400. Arreglado en `3b1ecab7`.
 
 - **Regla nueva (Javier):** de las citas (`service-reservations`) no sale ningún SMS al cliente final. El SMS va solo al negocio con los datos de la cita (servicio, fecha, hora, profesional, nombre, teléfono y correo del cliente) para que le escriba o le haga seguimiento a mano. Destino: «Número receptor de reservas» → WhatsApp general → teléfono, igual que las reservas de mesa (`notifyTenant`).
 - **Al cliente:** push al pase, solo si ya tiene tarjeta ACTIVA del negocio (`NotificationsService.enviarAClienteInterno`, filtra por `customerId`, nunca broadcast). Confirmación, reagendado y recordatorio (cron de 30 min) van por push. Sin tarjeta no recibe nada.
