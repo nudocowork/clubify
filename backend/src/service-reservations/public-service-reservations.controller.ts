@@ -9,6 +9,7 @@ class PublicBookBody {
   @IsString() startAt!: string; // ISO UTC (de un slot devuelto por /slots)
   @IsString() @MaxLength(120) customerName!: string;
   @IsString() @MaxLength(40) customerPhone!: string;
+  @IsOptional() @IsString() @MaxLength(120) customerEmail?: string;
   @IsOptional() @IsString() @MaxLength(40) providerId?: string | null;
   @IsOptional() @IsString() @MaxLength(500) notes?: string;
 }

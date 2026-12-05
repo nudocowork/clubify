@@ -6832,6 +6832,10 @@ model Appointment {
   customerId     String?
   customerName   String
   customerPhone  String
+  /// Correo opcional que el cliente deja al agendar. Ayuda a emparejarlo con su
+  /// Customer existente (dedup por correo) y, en Fase 2, a convertir el pase de
+  /// cita en tarjeta de sellos del mismo cliente.
+  customerEmail  String?
   startAt        DateTime
   endAt          DateTime
   status         String    @default("confirmed")

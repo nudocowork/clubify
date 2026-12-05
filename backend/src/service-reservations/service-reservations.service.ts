@@ -6,13 +6,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import {
-  brandAppUrl,
-  BRAND_DOMAIN_SELECT,
-} from '../email/brand-email-creds.util';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { GrowBusinessService } from '../integrations/grow-business.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import {
   brandGrowCreds,
   BRAND_GROW_SELECT,
@@ -115,6 +112,7 @@ export class ServiceReservationsService {
   constructor(
     private prisma: PrismaService,
     private growBusiness: GrowBusinessService,
+    private notifications: NotificationsService,
   ) {}
 
   private tid(user: AuthUser, override?: string): string {
@@ -174,9 +172,11 @@ export class ServiceReservationsService {
     tenantId: string,
     fullName: string,
     phone: string,
+    email?: string | null,
   ): Promise<string | null> {
     const phoneNorm = (phone || '').replace(/\s/g, '').trim();
     if (phoneNorm.length < 6) return null;
+    const emailNorm = (email || '').trim().toLowerCase() || null;
     const last10 = phoneNorm.replace(/\D/g, '').slice(-10);
     let c = await this.prisma.customer
       .findUnique({ where: { tenantId_phone: { tenantId, phone: phoneNorm } } })
@@ -186,18 +186,43 @@ export class ServiceReservationsService {
         .findFirst({ where: { tenantId, phone: { endsWith: last10 } } })
         .catch(() => null);
     }
-    if (c) return c.id;
+    if (c) {
+      // Completa el correo si el cliente no lo tenía y ahora lo dejó. No pisa
+      // uno existente (puede venir de un registro previo).
+      if (emailNorm && !c.email) {
+        await this.prisma.customer
+          .update({ where: { id: c.id }, data: { email: emailNorm } })
+          .catch(() => null);
+      }
+      return c.id;
+    }
     try {
       const created = await this.prisma.customer.create({
-        data: { tenantId, fullName: fullName || 'Cliente', phone: phoneNorm },
+        data: {
+          tenantId,
+          fullName: fullName || 'Cliente',
+          phone: phoneNorm,
+          ...(emailNorm ? { email: emailNorm } : {}),
+        },
       });
       return created.id;
     } catch (e: any) {
       if (e?.code === 'P2002') {
-        const again = await this.prisma.customer
+        // Choque por teléfono o por correo (ambos únicos por negocio): recupera
+        // el cliente que ya existe, por teléfono y luego por correo.
+        const porTel = await this.prisma.customer
           .findUnique({ where: { tenantId_phone: { tenantId, phone: phoneNorm } } })
           .catch(() => null);
-        return again?.id ?? null;
+        if (porTel) return porTel.id;
+        if (emailNorm) {
+          const porCorreo = await this.prisma.customer
+            .findUnique({
+              where: { tenantId_email: { tenantId, email: emailNorm } },
+            })
+            .catch(() => null);
+          return porCorreo?.id ?? null;
+        }
+        return null;
       }
       return null;
     }
@@ -635,16 +660,16 @@ export class ServiceReservationsService {
       startAt: string;
       customerName: string;
       customerPhone: string;
+      customerEmail?: string | null;
       providerId?: string | null;
       notes?: string;
     },
   ) {
     const tid = await this.resolveEnabledTenant(slug);
-    const appt = await this.createAppointment(
-      tid,
-      { ...dto, status: 'confirmed' },
-      true, // viene de la web pública: el teléfono lo escribió cualquiera
-    );
+    const appt = await this.createAppointment(tid, {
+      ...dto,
+      status: 'confirmed',
+    });
     return {
       ok: true,
       id: appt.id,
@@ -757,8 +782,9 @@ export class ServiceReservationsService {
       where: { id: a.id },
       data: { startAt: start, endAt: end, status: 'confirmed', reminderSentAt: null },
     });
-    // Nueva confirmación con el horario actualizado.
-    this.notifyAppointment(updated, 'confirm').catch(() => null);
+    // Aviso del nuevo horario: SMS al negocio + push al cliente con tarjeta.
+    void this.avisarAlNegocio(updated, 'reagendada');
+    void this.avisarAlCliente(updated, 'confirm');
     return { ok: true, startAt: updated.startAt, endAt: updated.endAt };
   }
 
@@ -792,15 +818,12 @@ export class ServiceReservationsService {
       startAt: string; // ISO UTC
       customerName: string;
       customerPhone: string;
+      customerEmail?: string | null;
       customerId?: string | null;
       providerId?: string | null;
       notes?: string;
       status?: ApptStatus;
     },
-    /** true SOLO desde la reserva pública. Decide si el aviso entra en el tope
-     *  de envíos a destinatarios sin verificar: en el panel el número lo puso
-     *  el propio negocio. */
-    esReservaPublica = false,
   ) {
     const service = await this.prisma.service.findFirst({
       where: { id: dto.serviceId, tenantId, isActive: true },
@@ -871,9 +894,11 @@ export class ServiceReservationsService {
       throw new BadRequestException('Ese horario ya está ocupado. Elige otro.');
 
     // Extra: el cliente que agenda queda en la lista de Clientes del negocio
-    // (match por teléfono). NO se emite pase ni se suma sello (respeta PDF734).
+    // (match por teléfono o correo). NO se emite pase ni se suma sello (PDF734).
+    const email = dto.customerEmail?.trim() || null;
     const customerId =
-      dto.customerId ?? (await this.matchOrCreateCustomer(tenantId, name, phone));
+      dto.customerId ??
+      (await this.matchOrCreateCustomer(tenantId, name, phone, email));
 
     const appt = await this.prisma.appointment.create({
       data: {
@@ -883,6 +908,7 @@ export class ServiceReservationsService {
         customerId,
         customerName: name,
         customerPhone: phone,
+        customerEmail: email,
         startAt: start,
         endAt: end,
         status: dto.status ?? 'confirmed',
@@ -890,9 +916,12 @@ export class ServiceReservationsService {
         manageToken: randomBytes(16).toString('hex'),
       },
     });
-    // Fase 4: SMS de confirmación al cliente (best-effort, aislado por marca).
-    // La unica de las cuatro cuyo telefono lo escribio alguien sin sesion.
-    this.notifyAppointment(appt, 'confirm', esReservaPublica).catch(() => null);
+    // Avisos (best-effort): SMS SOLO al negocio con los datos de la cita, y push
+    // al cliente si tiene tarjeta instalada. NUNCA SMS al cliente final: así no
+    // queda ninguna ruta pública que mande SMS a un número que eligió un
+    // desconocido (cierra la pasarela que abría el reagendado por token).
+    void this.avisarAlNegocio(appt, 'nueva');
+    void this.avisarAlCliente(appt, 'confirm');
     return appt;
   }
 
@@ -904,6 +933,7 @@ export class ServiceReservationsService {
       startAt: string;
       customerName: string;
       customerPhone: string;
+      customerEmail?: string | null;
       providerId?: string | null;
       notes?: string;
     },
@@ -964,93 +994,141 @@ export class ServiceReservationsService {
     return { fecha, hora };
   }
 
-  /** SMS de confirmación / recordatorio de una cita al cliente (best-effort). */
   /**
-   * Manda el aviso de la cita. Devuelve si salió, para que quien llame pueda
-   * decidir —el cron necesita saberlo para no dar por enviado lo que no salió.
+   * Aviso de la cita SOLO al NEGOCIO, con los datos para que pueda escribirle o
+   * hacerle seguimiento manual al cliente. Regla del producto: ningún SMS sale
+   * al cliente final. Mismo patrón que `reservations.notifyTenant`: destino
+   * «Número receptor de reservas» → WhatsApp general → teléfono del negocio;
+   * credenciales propias del negocio o de su marca blanca, nunca las de Clubify.
    *
-   * `sinVerificar` solo va en true para la reserva PÚBLICA. Se marcaba en todas
-   * y eso rompía a los negocios ocupados: el tope de 20/hora por negocio se
-   * comía también los recordatorios, las reagendas y las confirmaciones de
-   * citas creadas desde el panel —números que el propio negocio verificó—.
-   * Ninguno de esos lo elige un desconocido.
+   * Sin `destinatarioSinVerificar`: el número de destino lo configuró el propio
+   * negocio, no lo eligió quien reservó, así que no hay pasarela que abusar.
    */
-  private async notifyAppointment(
+  private async avisarAlNegocio(
     appt: {
       tenantId: string;
       serviceId: string;
       startAt: Date;
       customerName: string;
       customerPhone: string;
-      manageToken?: string | null;
+      customerEmail?: string | null;
+      providerId?: string | null;
     },
-    kind: 'confirm' | 'reminder',
-    sinVerificar = false,
+    kind: 'nueva' | 'reagendada',
   ) {
     try {
-      const [tenant, service] = await Promise.all([
+      const [tenant, service, provider] = await Promise.all([
         this.prisma.tenant.findUnique({
           where: { id: appt.tenantId },
           select: {
             brandName: true,
             timezone: true,
+            whatsappReservationsPhone: true,
+            whatsappPhone: true,
+            phone: true,
             growBusinessLocationId: true,
             growBusinessApiKey: true,
             growBusinessSwitchNumber: true,
-            whiteLabel: {
-              select: { ...BRAND_GROW_SELECT, ...BRAND_DOMAIN_SELECT },
-            },
+            whiteLabel: { select: BRAND_GROW_SELECT },
           },
         }),
         this.prisma.service.findUnique({
           where: { id: appt.serviceId },
           select: { name: true },
         }),
+        appt.providerId
+          ? this.prisma.serviceProvider.findUnique({
+              where: { id: appt.providerId },
+              select: { name: true },
+            })
+          : Promise.resolve(null),
       ]);
       if (!tenant) return;
+      const dest =
+        tenant.whatsappReservationsPhone || tenant.whatsappPhone || tenant.phone;
+      if (!dest) {
+        this.logger.warn(
+          `Cita en ${appt.tenantId}: el negocio no tiene número receptor — no se avisó`,
+        );
+        return;
+      }
       const creds = this.credsForTenant(tenant);
       if (!creds) return; // sin creds propias ni de marca → no se envía
       const tz = tenant.timezone || 'America/Bogota';
       const { fecha, hora } = this.fmtWhen(appt.startAt, tz);
-      const svc = service?.name ?? 'tu servicio';
-      const firstName = (appt.customerName || '').trim().split(/\s+/)[0] || '';
-      // Va al CLIENTE FINAL: el enlace debe ser del dominio de SU marca. Con
-      // el APP_URL global, quien reservaba en un negocio Sellea reagendaba en
-      // soyclubify.com, con la vista previa de Clubify en WhatsApp.
-      const appUrl = brandAppUrl(
-        tenant.whiteLabel,
-        process.env.APP_URL ?? 'https://soyclubify.com',
-      );
-      const manageLine = appt.manageToken
-        ? ` Gestiona/reagenda: ${appUrl}/cita/gestion/${appt.manageToken}`
-        : '';
-      const body =
-        kind === 'confirm'
-          ? `${tenant.brandName}: ${firstName ? firstName + ', tu' : 'Tu'} cita de ${svc} quedó confirmada para el ${fecha} a las ${hora}. ¡Te esperamos!${manageLine}`
-          : `${tenant.brandName}: Recordatorio — tu cita de ${svc} es el ${fecha} a las ${hora}.${manageLine}`;
-      const r = await this.growBusiness
-        // `destinatarioSinVerificar` solo en la reserva PÚBLICA: ahí el teléfono
-        // lo escribe alguien sin sesión, y sin tope era una pasarela de SMS
-        // abierta —la respuesta trae el `manageToken`, cancelar libera el hueco
-        // y reagendar reenvía, así que reservar → cancelar → reservar mandaba un
-        // mensaje por vuelta al número que quisiera el atacante—.
-        //
-        // Recordatorios, reagendas y citas creadas desde el panel NO lo llevan:
-        // ese número ya lo verificó el negocio, y meterlos en el mismo cubo
-        // dejaba sin avisos a los negocios ocupados. Ver P0-5.
-        .sendSmsWithCreds(creds, appt.customerPhone, body, {
+      const titulo = kind === 'reagendada' ? 'Cita reagendada' : 'Nueva cita';
+      const partes = [
+        `${titulo}: ${service?.name ?? 'servicio'}`,
+        `${fecha} a las ${hora}`,
+        provider?.name ? `con ${provider.name}` : null,
+        `Cliente: ${appt.customerName} · ${appt.customerPhone}`,
+        appt.customerEmail ? appt.customerEmail : null,
+      ].filter(Boolean);
+      const body = `${tenant.brandName} — ${partes.join('. ')}.`;
+      await this.growBusiness
+        .sendSmsWithCreds(creds, dest, body, {
           tenantId: appt.tenantId,
           feature: 'reservations',
-          destinatarioSinVerificar: sinVerificar,
         })
         .catch(() => null);
-      // `false` solo cuando un tope lo cortó: el cron lo necesita para no dar
-      // por enviado un recordatorio que no salió.
-      return !(r && r.ok === false);
     } catch (e) {
-      this.logger.warn(
-        `notifyAppointment(${kind}) falló: ${(e as Error).message}`,
-      );
+      this.logger.warn(`avisarAlNegocio(${kind}) falló: ${(e as Error).message}`);
+    }
+  }
+
+  /**
+   * Push al CLIENTE, solo si tiene tarjeta (pase ACTIVO) del negocio instalada
+   * en su wallet. Nunca SMS. Sin tarjeta no hay a dónde empujar: para ese caso
+   * el negocio ya tiene los datos y el teléfono en su aviso.
+   *
+   * Se comprueba el pase ANTES de despachar para no dejar filas vacías
+   * (0 destinatarios) en el historial de notificaciones del negocio por cada
+   * cita de alguien sin tarjeta.
+   */
+  private async avisarAlCliente(
+    appt: {
+      tenantId: string;
+      serviceId: string;
+      startAt: Date;
+      customerId: string | null;
+      customerName: string;
+    },
+    kind: 'confirm' | 'reminder',
+  ) {
+    try {
+      if (!appt.customerId) return;
+      const conTarjeta = await this.prisma.pass.count({
+        where: {
+          tenantId: appt.tenantId,
+          customerId: appt.customerId,
+          status: 'ACTIVE',
+        },
+      });
+      if (!conTarjeta) return;
+      const [tenant, service] = await Promise.all([
+        this.prisma.tenant.findUnique({
+          where: { id: appt.tenantId },
+          select: { brandName: true, timezone: true },
+        }),
+        this.prisma.service.findUnique({
+          where: { id: appt.serviceId },
+          select: { name: true },
+        }),
+      ]);
+      const tz = tenant?.timezone || 'America/Bogota';
+      const { fecha, hora } = this.fmtWhen(appt.startAt, tz);
+      const svc = service?.name ?? 'tu servicio';
+      const firstName = (appt.customerName || '').trim().split(/\s+/)[0] || '';
+      const title = tenant?.brandName ?? 'Tu cita';
+      const body =
+        kind === 'confirm'
+          ? `${firstName ? firstName + ', tu' : 'Tu'} cita de ${svc} quedó confirmada para el ${fecha} a las ${hora}. ¡Te esperamos!`
+          : `Recordatorio: tu cita de ${svc} es el ${fecha} a las ${hora}.`;
+      await this.notifications
+        .enviarAClienteInterno(appt.tenantId, appt.customerId, title, body)
+        .catch(() => null);
+    } catch (e) {
+      this.logger.warn(`avisarAlCliente(${kind}) falló: ${(e as Error).message}`);
     }
   }
 
@@ -1070,11 +1148,10 @@ export class ServiceReservationsService {
       orderBy: { startAt: 'asc' },
     });
     for (const a of due) {
-      const salio = await this.notifyAppointment(a, 'reminder');
-      // Si un tope lo corto, NO se marca: se reintenta en la vuelta siguiente.
-      // Marcarlo igual perdia el recordatorio para siempre, sin reintento y
-      // sin rastro, justo en los negocios con muchas citas.
-      if (!salio) continue;
+      // Recordatorio por PUSH al cliente con tarjeta (nunca SMS). Best-effort:
+      // si no tiene tarjeta no llega a nadie, y se marca igual para no
+      // reprocesar la misma cita cada media hora.
+      await this.avisarAlCliente(a, 'reminder');
       await this.prisma.appointment
         .update({ where: { id: a.id }, data: { reminderSentAt: new Date() } })
         .catch(() => null);

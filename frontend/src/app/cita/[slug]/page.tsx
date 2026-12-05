@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 
 // Fase 3 (PDF245 P7): reserva PÚBLICA de servicios (cliente). Elige servicio →
@@ -47,8 +48,12 @@ export default function CitaPage() {
   const [slot, setSlot] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [booking, setBooking] = useState(false);
-  const [done, setDone] = useState<{ startAt: string } | null>(null);
+  const [done, setDone] = useState<{
+    startAt: string;
+    manageToken?: string;
+  } | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -132,6 +137,7 @@ export default function CitaPage() {
             startAt: slot,
             customerName: name.trim(),
             customerPhone: phone.trim(),
+            customerEmail: email.trim() || undefined,
           }),
         },
       );
@@ -141,7 +147,7 @@ export default function CitaPage() {
         loadSlots();
         return;
       }
-      setDone({ startAt: d.startAt || slot });
+      setDone({ startAt: d.startAt || slot, manageToken: d.manageToken });
     } catch {
       setErr('Error de conexión. Intenta de nuevo.');
     } finally {
@@ -195,6 +201,22 @@ export default function CitaPage() {
           <div className="text-xs mt-4" style={{ color: '#9aa4af' }}>
             {name} · {phone}
           </div>
+          {/* El enlace de gestión ya no llega por SMS (no se le escribe al
+              cliente final): esta pantalla es el único sitio donde lo recibe. */}
+          {done.manageToken && (
+            <div className="mt-6">
+              <Link
+                href={`/cita/gestion/${done.manageToken}`}
+                className="inline-block w-full text-sm font-bold text-white rounded-[12px] py-3"
+                style={{ background: accent }}
+              >
+                Reagendar o cancelar mi cita
+              </Link>
+              <div className="text-xs mt-2" style={{ color: '#6b7280' }}>
+                Guarda este enlace: con él puedes cambiar o cancelar tu cita.
+              </div>
+            </div>
+          )}
         </div>
       </Shell>
     );
@@ -326,6 +348,15 @@ export default function CitaPage() {
             inputMode="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
+          />
+          <input
+            className="w-full rounded-[10px] border border-[#dfe3e8] px-3 py-2 text-sm mt-2"
+            placeholder="Tu correo (opcional)"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
           />
         </div>
 

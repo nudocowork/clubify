@@ -8,6 +8,20 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-05 (211) — Citas: el SMS va solo al negocio; push al cliente con tarjeta
+
+**Commiteado y empujado, SIN desplegar. La migración de producción YA está aplicada** (`Appointment.customerEmail`).
+
+- **Regla nueva (Javier):** de las citas (`service-reservations`) no sale ningún SMS al cliente final. El SMS va solo al negocio con los datos de la cita (servicio, fecha, hora, profesional, nombre, teléfono y correo del cliente) para que le escriba o le haga seguimiento a mano. Destino: «Número receptor de reservas» → WhatsApp general → teléfono, igual que las reservas de mesa (`notifyTenant`).
+- **Al cliente:** push al pase, solo si ya tiene tarjeta ACTIVA del negocio (`NotificationsService.enviarAClienteInterno`, filtra por `customerId`, nunca broadcast). Confirmación, reagendado y recordatorio (cron de 30 min) van por push. Sin tarjeta no recibe nada.
+- **Cierra la pasarela de SMS** que abría el reagendado por token: `POST /public/service-reservations/manage/:token/reschedule` reenviaba la confirmación sin tope al número que hubiera escrito cualquiera.
+- El link para reagendar o cancelar ya no llega por SMS: ahora sale en la pantalla «¡Cita confirmada!» de `/cita/[slug]`. El formulario pide correo (opcional) y completa `Customer.email` si no lo tenía.
+- Tests: `avisos-de-cita.spec.ts` (9), con un candado de que el SMS nunca va al teléfono del cliente.
+- **Migración aplicada en prod el 2026-12-05** con `backend/scripts/apply-appointment-email-migration.cjs` (ADD COLUMN IF NOT EXISTS, verificada en `information_schema`). Sin ella, desplegar este backend habría dado 500 en todas las citas.
+- **Pendiente:** desplegar backend y luego frontend (`node scripts/desplegar.cjs backend` / `frontend`).
+- **Fase 2, sin empezar:** pase de cita en la wallet con el logo y el color de la tarjeta del negocio y el mismo PDF417; al escanearlo en el local se convierte en tarjeta de sellos. Mockup aprobado con Primor Barber (tarjeta negra `#000000`, logo dorado).
+- `schema.prisma`: commit SOLO del campo nuevo. El resto del diff de ese archivo (`CrossTransaction`, Whop…) es de la otra máquina y sigue sin commitear.
+
 ## 2026-12-02 (210) — Integración de soporte: fecha y motivo de cancelación
 
 **Commiteado y empujado (`4e6c88a5`), SIN desplegar.** Pedido: TEAM CLUBIFY (25).

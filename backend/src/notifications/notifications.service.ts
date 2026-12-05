@@ -95,6 +95,22 @@ export class NotificationsService {
   }
 
   /**
+   * Push a UN cliente desde el servidor (sin AuthUser) — lo usan las reservas
+   * de citas. Reutiliza el mismo camino individual que la ficha del cliente: va
+   * SOLO al pase ACTIVO de ese `customerId` (`pasesDestino` filtra por él, nunca
+   * broadcast). Si el cliente no tiene pase instalado, no llega a nadie y no
+   * pasa nada (best-effort).
+   */
+  async enviarAClienteInterno(
+    tenantId: string,
+    customerId: string,
+    title: string,
+    body: string,
+  ) {
+    return this.dispatchNow(tenantId, { customerId, title, body });
+  }
+
+  /**
    * Busca un envío programado (fecha única) del tenant que AÚN esté pendiente.
    * Un pendiente = triggerType SCHEDULED + scheduledAt seteado + sentAt null.
    * Lanza si no existe, si es de otro tenant o si ya se despachó.
