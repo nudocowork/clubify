@@ -50,7 +50,9 @@ const cita = {
 };
 
 describe('avisos de cita — el SMS va al negocio, nunca al cliente', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
 
   it('avisa al número receptor de reservas del negocio, con los datos del cliente', async () => {
     const { svc, grow } = montar();
