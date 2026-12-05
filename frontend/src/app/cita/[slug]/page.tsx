@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { BotonesWallet, type OpcionWallet } from '../_wallet/BotonesWallet';
 
 // Fase 3 (PDF245 P7): reserva PÚBLICA de servicios (cliente). Elige servicio →
 // fecha → horario disponible → datos → confirma. Consume /public/service-
@@ -53,6 +54,7 @@ export default function CitaPage() {
   const [done, setDone] = useState<{
     startAt: string;
     manageToken?: string;
+    wallet?: OpcionWallet;
   } | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -147,7 +149,11 @@ export default function CitaPage() {
         loadSlots();
         return;
       }
-      setDone({ startAt: d.startAt || slot, manageToken: d.manageToken });
+      setDone({
+        startAt: d.startAt || slot,
+        manageToken: d.manageToken,
+        wallet: d.wallet,
+      });
     } catch {
       setErr('Error de conexión. Intenta de nuevo.');
     } finally {
@@ -215,6 +221,12 @@ export default function CitaPage() {
               <div className="text-xs mt-2" style={{ color: '#6b7280' }}>
                 Guarda este enlace: con él puedes cambiar o cancelar tu cita.
               </div>
+              <BotonesWallet
+                token={done.manageToken}
+                wallet={done.wallet}
+                accent={accent}
+                negocio={info?.businessName}
+              />
             </div>
           )}
         </div>

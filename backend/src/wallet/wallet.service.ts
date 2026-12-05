@@ -40,6 +40,8 @@ import { esCuponUsado } from './cupon-usado';
 import { configDesdeTarjeta, dibujarFranja, type ConfigFranja, type Nivel } from './estilos-de-franja';
 import { estiloQueSeDibuja } from './estilo-de-tarjeta';
 import { nivelMostrado } from './nivel-mostrado';
+import { cargarPaseEnEspera, PROTOCOLO_CITA } from './pase-en-espera';
+import { brandAppUrl } from '../email/brand-email-creds.util';
 
 /**
  * Genera pases para Apple Wallet (.pkpass) y Google Wallet (save link).
@@ -2769,6 +2771,225 @@ export class WalletService implements OnModuleDestroy {
 
     const pkpass = new PKPass(buffers, certOpts);
     return pkpass.getAsBuffer();
+  }
+
+  // ============================================================
+  //        PASE EN ESPERA (Fase 2 de citas)
+  // ============================================================
+
+  /**
+   * Apple pide un pase por serie y llave. Si no es una `Pass`, puede ser un
+   * pase en espera todavía sin activar. Uno ya activado NO se sirve desde aquí:
+   * a partir de ese momento su serie vive en `Pass` (ver `getPassMeta`).
+   */
+  async metaPaseEnEspera(serial: string, authToken: string) {
+    const pase = await this.prisma.paseEnEspera.findUnique({
+      where: { serialNumber: serial },
+    });
+    if (!pase || pase.activadoEn || pase.authToken !== authToken) return null;
+    return { id: pase.id, lastUpdated: pase.updatedAt };
+  }
+
+  /**
+   * .pkpass del pase en espera. Es un `storeCard` —el MISMO estilo que la
+   * tarjeta de sellos—, con el mismo `passTypeIdentifier`, su serie, su llave y
+   * el `webServiceURL`: así el iPhone lo registra, y cuando el negocio lo
+   * escanea y se crea la `Pass` con esa misma serie, la siguiente actualización
+   * le trae la tarjeta de sellos en el mismo pase. Un `eventTicket` (como el de
+   * las reservas de mesa) no podría convertirse: Apple no cambia el estilo de un
+   * pase instalado.
+   *
+   * Color de la TARJETA, no del negocio: tiene que verse igual antes y después
+   * de convertirse.
+   */
+  async generarPaseEnEspera(paseId: string): Promise<Buffer> {
+    const d = await cargarPaseEnEspera(this.prisma, paseId);
+    if (!d) throw new NotFoundException('Pase');
+    const { pase, card, tenant, customer, cita, textos } = d;
+
+    // Fallback = nombre del negocio, nunca «Clubify» (fuga en marca blanca).
+    const brandName =
+      (card.walletBrandName?.trim() || tenant.brandName || tenant.name).trim() || tenant.name;
+    const brand = await this.brand.resolveTenant(tenant.id);
+    const brandHref = brand.websiteUrl;
+    const brandDomain = brand.websiteUrl.replace(/^https?:\/\//, '');
+    const color = card.primaryColor || tenant.primaryColor || '#22C55E';
+    const appUrl = brandAppUrl(
+      tenant.whiteLabel ?? null,
+      process.env.APP_URL ?? 'https://app.soyclubify.com',
+    );
+    const gestion =
+      d.estado === 'proxima' && cita?.manageToken
+        ? `${appUrl}/cita/gestion/${cita.manageToken}`
+        : null;
+
+    const passJson: any = {
+      formatVersion: 1,
+      passTypeIdentifier: process.env.APPLE_PASS_TYPE_ID ?? 'pass.com.clubify.loyalty',
+      teamIdentifier: process.env.APPLE_TEAM_ID ?? 'XXXXXXXXXX',
+      organizationName: brandName,
+      serialNumber: pase.serialNumber,
+      description: `Cita en ${brandName}`,
+      logoText: brandName,
+      foregroundColor: 'rgb(255,255,255)',
+      backgroundColor: this.hexToRgb(color),
+      labelColor: 'rgb(245,241,232)',
+      webServiceURL: `${process.env.API_URL ?? 'https://api.soyclubify.com'}/api/wallet/apple`,
+      authenticationToken: pase.authToken,
+      barcodes: [
+        {
+          format: 'PKBarcodeFormatPDF417',
+          message: `${PROTOCOLO_CITA}${pase.codigo}`,
+          // Igual que las tarjetas: «Creado por <marca>», nunca la plataforma
+          // ajena a un negocio de marca blanca.
+          altText: `Creado por ${brand.name}`,
+          messageEncoding: 'iso-8859-1',
+        },
+      ],
+      ...this.geocercoDeApple(tenant.locations ?? [], () => `Tu cita en ${brandName}`),
+      ...(d.estado === 'proxima' && cita ? { relevantDate: cita.startAt.toISOString() } : {}),
+      storeCard: {
+        // La fila de arriba es SOLO para el nombre del negocio (ver la tarjeta).
+        headerFields: [],
+        primaryFields: [{ key: 'cita', label: textos.etiqueta, value: textos.titulo }],
+        secondaryFields: [
+          ...(textos.fecha ? [{ key: 'fecha', label: 'FECHA', value: textos.fecha }] : []),
+          ...(textos.hora ? [{ key: 'hora', label: 'HORA', value: textos.hora }] : []),
+        ],
+        auxiliaryFields: [
+          ...(textos.profesional
+            ? [{ key: 'profesional', label: 'PROFESIONAL', value: textos.profesional }]
+            : []),
+          { key: 'titular', label: 'TITULAR', value: customer.fullName },
+        ],
+        backFields: [
+          { key: 'aviso', label: 'Al llegar', value: textos.aviso },
+          ...(gestion
+            ? [
+                {
+                  key: 'gestion',
+                  label: 'Reagendar o cancelar',
+                  value: gestion,
+                  attributedValue: `<a href="${gestion}">Gestionar mi cita</a>`,
+                },
+              ]
+            : []),
+          {
+            key: 'powered',
+            label: `Creado por ${brand.name}`,
+            value: brandHref,
+            attributedValue: `<a href="${brandHref}">${brandDomain}</a>`,
+          },
+        ],
+      },
+    };
+
+    const certPem = this.loadAppleCert();
+    const wwdrPem = this.loadAppleWwdr();
+    if (!certPem || !wwdrPem) {
+      this.logger.warn('Apple Wallet certs not configured; returning mock pase en espera');
+      return Buffer.from(JSON.stringify(passJson, null, 2));
+    }
+    const { PKPass } = await import('passkit-generator');
+
+    // Logo con la misma jerarquía que la tarjeta: el de la tarjeta, el de
+    // wallet del negocio, el del negocio, y el de SU marca blanca. Nunca el de
+    // Clubify a un negocio de otra marca.
+    const normalize = (u: any): string | null =>
+      typeof u === 'string' && u.trim() ? u.trim() : null;
+    const logoCandidates = [
+      card.convenioId ? null : normalize(card.logoUrl),
+      normalize(tenant.walletLogoUrl),
+      normalize(tenant.logoUrl),
+      normalize(brand.logoUrl),
+      normalize(brand.iconUrl),
+    ].filter((u): u is string => u !== null);
+    let tenantLogos: Record<string, Buffer> = {};
+    let usedLogoUrl: string | null = null;
+    for (const url of logoCandidates) {
+      const attempt = await this.generateTenantLogos(url);
+      const main = attempt['logo.png'];
+      if (main && main.length >= 500) {
+        tenantLogos = attempt;
+        usedLogoUrl = url;
+        break;
+      }
+    }
+    const pushLogoUrl =
+      normalize(tenant.pushLogoUrl) ?? usedLogoUrl ?? logoCandidates[0] ?? null;
+    const tenantIcons = await this.generateTenantIcons(pushLogoUrl);
+    // Sin la franja por defecto: es el degradado VERDE de Clubify.
+    const imagenesBase = imagenesSinFranjaAjena(this.loadDefaultImages(), false);
+
+    const buffers: Record<string, Buffer> = {
+      'pass.json': Buffer.from(JSON.stringify(passJson)),
+      ...imagenesBase,
+      ...tenantIcons,
+      ...tenantLogos,
+    };
+    const blob = certPem.toString('utf8');
+    const certOnly = this.extractPemBlock(blob, 'CERTIFICATE');
+    const keyOnly =
+      this.extractPemBlock(blob, 'RSA PRIVATE KEY') ||
+      this.extractPemBlock(blob, 'PRIVATE KEY') ||
+      this.extractPemBlock(blob, 'ENCRYPTED PRIVATE KEY');
+    if (!certOnly || !keyOnly) {
+      this.logger.warn('Apple cert/key no separables (pase en espera); mock');
+      return Buffer.from(JSON.stringify(passJson, null, 2));
+    }
+    const passphrase = process.env.APPLE_PASS_CERT_PASSWORD || undefined;
+    const certOpts: any = {
+      wwdr: wwdrPem,
+      signerCert: Buffer.from(certOnly),
+      signerKey: Buffer.from(keyOnly),
+    };
+    if (passphrase) certOpts.signerKeyPassphrase = passphrase;
+    return new PKPass(buffers, certOpts).getAsBuffer();
+  }
+
+  /**
+   * Avisa que el pase en espera cambió (reagendó, canceló, agendó otra cita):
+   * push silencioso a sus iPhones —el mismo de `pushPassUpdate`— y PATCH del
+   * objeto de Google. Quien llama debe haber tocado la fila (`updatedAt`): sin
+   * eso el iPhone recibe un 304 y se queda con la cita vieja.
+   *
+   * Solo se borra un dispositivo con el 410 de Apple (`Unregistered`), por el
+   * mismo motivo que en `pushPassUpdate`: borrar uno bueno no tiene vuelta.
+   */
+  async avisarPaseEnEspera(paseId: string): Promise<void> {
+    const google = this.googleWallet.actualizarPaseEnEspera(paseId).catch((e) => {
+      this.logger.warn(`Pase en espera ${paseId}: Google no se actualizó: ${e?.message ?? e}`);
+    });
+    const dispositivos = await this.prisma.paseEnEsperaDispositivo.findMany({
+      where: { paseId },
+    });
+    if (dispositivos.length) {
+      const provider = await this.apnsProvider(process.env.APNS_ENV?.toLowerCase() !== 'sandbox');
+      if (!provider) {
+        this.logger.warn(`Pase en espera ${paseId}: APNs no configurado, ${dispositivos.length} sin aviso`);
+      } else {
+        const apn = await import('apn');
+        const note = new apn.Notification();
+        note.topic = process.env.APPLE_PASS_TYPE_ID ?? 'pass.com.clubify.loyalty';
+        note.payload = {};
+        for (const d of dispositivos) {
+          try {
+            const r = await provider.send(note, d.pushToken);
+            const motivo = r.failed[0]?.response?.reason as string | undefined;
+            if (motivo === 'Unregistered') {
+              await this.prisma.paseEnEsperaDispositivo
+                .delete({ where: { id: d.id } })
+                .catch(() => null);
+            } else if (motivo) {
+              this.logger.warn(`Pase en espera ${paseId}: APNs «${motivo}» (no se borra)`);
+            }
+          } catch (e) {
+            this.logger.warn(`Pase en espera ${paseId}: APNs error ${(e as Error).message}`);
+          }
+        }
+      }
+    }
+    await google;
   }
 
   /**

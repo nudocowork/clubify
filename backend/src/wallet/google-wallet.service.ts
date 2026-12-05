@@ -13,6 +13,12 @@ import { ordenarSedesParaPase } from './orden-de-sedes';
 import { estadoDelObjetoDeGoogle } from './cupon-usado';
 import { estiloQueSeDibuja } from './estilo-de-tarjeta';
 import { nivelMostrado } from './nivel-mostrado';
+import {
+  cargarPaseEnEspera,
+  PROTOCOLO_CITA,
+  type PaseEnEsperaCargado,
+} from './pase-en-espera';
+import { brandAppUrl } from '../email/brand-email-creds.util';
 
 /**
  * Google Wallet integration end-to-end.
@@ -1025,6 +1031,206 @@ export class GoogleWalletService {
       header: brand,
       body: fill(L.stamps_change, `${pass.stampsCount ?? 0}/${pass.card.stampsRequired ?? 10}`),
     };
+  }
+
+  // ============================================================
+  //        PASE EN ESPERA (Fase 2 de citas)
+  // ============================================================
+
+  /**
+   * El pase en espera con la forma que esperan `buildIds`, `buildClass`,
+   * `resolveLogoUri` y `sedesParaGoogle`. Su `id` es el de la Pass futura, así
+   * que el objeto se llama `pass_<id>` desde el principio: al activarse, el
+   * `pushUpdate` normal escribe sobre ESTE mismo objeto y el pase del teléfono
+   * se convierte en la tarjeta sin reinstalar nada.
+   */
+  private comoPase(d: PaseEnEsperaCargado) {
+    return {
+      id: d.pase.id,
+      cardId: d.card.id,
+      tenantId: d.tenant.id,
+      card: d.card,
+      tenant: d.tenant,
+      customer: d.customer,
+      lastActivityAt: null,
+    };
+  }
+
+  private objetoDelPaseEnEspera(
+    d: PaseEnEsperaCargado,
+    classId: string,
+    objectId: string,
+  ) {
+    const t = d.textos;
+    const cuando = [t.fecha, t.hora].filter(Boolean).join(' · ');
+    const detalle = [cuando, t.profesional ? `Con ${t.profesional}` : null]
+      .filter(Boolean)
+      .join('\n');
+    const appUrl = brandAppUrl(
+      d.tenant.whiteLabel ?? null,
+      process.env.APP_URL ?? 'https://app.soyclubify.com',
+    );
+    const gestion =
+      d.estado === 'proxima' && d.cita?.manageToken
+        ? `${appUrl}/cita/gestion/${d.cita.manageToken}`
+        : null;
+    const sedes = this.sedesParaGoogle(this.comoPase(d));
+    return {
+      id: objectId,
+      classId,
+      state: 'ACTIVE',
+      accountName: d.customer.fullName,
+      accountId: d.customer.id.replace(/[^a-zA-Z0-9._]/g, '_'),
+      // Mismo PDF417 y mismo texto de abajo (la serie) que las tarjetas.
+      barcode: {
+        type: 'PDF_417',
+        value: `${PROTOCOLO_CITA}${d.pase.codigo}`,
+        alternateText: d.pase.serialNumber,
+      },
+      hexBackgroundColor: d.card.primaryColor || '#5B5EEE',
+      textModulesData: [
+        { id: 'cita', header: t.titulo, body: detalle || t.etiqueta },
+        { id: 'al_llegar', header: 'Al llegar', body: t.aviso },
+      ],
+      // `{ uris: [] }` y no `undefined`: el objeto se PATCHea al reagendar, y
+      // `undefined` dejaría puesto el enlace de una cita ya cancelada.
+      linksModuleData: {
+        uris: gestion
+          ? [{ uri: gestion, description: 'Reagendar o cancelar', id: 'gestion' }]
+          : [],
+      },
+      locations: sedes,
+      merchantLocations: sedes,
+    };
+  }
+
+  /**
+   * Que la clase de la tarjeta EXISTA, sin reescribirla JAMÁS.
+   *
+   * No se usa `asegurarClase`: el pase en espera no tiene `lastActivityAt`,
+   * así que su logo sale sin el `?v=` del cache-bust, la firma no coincide y
+   * la clase se reescribiría. Y reescribir la clase AVISA A TODOS los que
+   * tienen esa tarjeta (Aldehir, Hacienda Don Antonio, 2026-10-14): cada
+   * cliente que guardara su cita le mandaría un «Mensaje nuevo» a toda la
+   * clientela del negocio. Solo se crea cuando no existe, y entonces todavía
+   * no hay nadie a quien avisar.
+   */
+  private async claseSinReescribir(
+    wallet: any,
+    classId: string,
+    classBody: unknown,
+  ): Promise<boolean> {
+    try {
+      await wallet.loyaltyclass.get({ resourceId: classId });
+      return true;
+    } catch (e: any) {
+      const code = e?.code ?? e?.response?.status;
+      if (code !== 404) {
+        this.logger.warn(`Pase en espera: no se pudo comprobar la clase ${classId}: ${e?.message ?? e}`);
+        return false;
+      }
+    }
+    try {
+      await wallet.loyaltyclass.insert({ requestBody: classBody as any });
+      return true;
+    } catch (e: any) {
+      const code = e?.code ?? e?.response?.status;
+      if (code === 409) return true;
+      this.logger.warn(`Pase en espera: no se pudo crear la clase ${classId}: ${e?.message ?? e}`);
+      return false;
+    }
+  }
+
+  /** Enlace «Guardar en Google Wallet» del pase en espera. */
+  async urlPaseEnEspera(paseId: string): Promise<string> {
+    const d = await cargarPaseEnEspera(this.prisma, paseId);
+    if (!d) throw new NotFoundException('Pase');
+    const pseudo = this.comoPase(d);
+    const sa = this.loadServiceAccount();
+    const ids = this.buildIds(pseudo);
+    if (!sa || !ids) {
+      this.logger.warn('Google Wallet not configured; returning mock URL (pase en espera)');
+      return `https://pay.google.com/gp/v/save/MOCK_ESP_${paseId}`;
+    }
+    const brand = await this.brand.resolveTenant(d.tenant.id);
+    const clase = this.buildClass(pseudo, ids.classId, this.resolveLogoUri(pseudo, brand));
+    const objeto = this.objetoDelPaseEnEspera(d, ids.classId, ids.objectId);
+
+    let creado = false;
+    try {
+      const wallet = await this.clienteDelPush(sa);
+      if (await this.claseSinReescribir(wallet, ids.classId, clase)) {
+        try {
+          await wallet.loyaltyobject.get({ resourceId: ids.objectId });
+          await wallet.loyaltyobject.patch({
+            resourceId: ids.objectId,
+            requestBody: objeto as any,
+          });
+          creado = true;
+        } catch (e: any) {
+          const code = e?.code ?? e?.response?.status;
+          if (code !== 404) throw e;
+          await wallet.loyaltyobject.insert({ requestBody: objeto as any });
+          creado = true;
+        }
+      }
+    } catch (e: any) {
+      this.logger.warn(
+        `Pase en espera ${paseId}: no se pudo dejar el objeto en Google (${e?.message ?? e}); va dentro del enlace`,
+      );
+    }
+
+    const claims = {
+      iss: sa.client_email,
+      aud: 'google',
+      typ: 'savetowallet',
+      iat: Math.floor(Date.now() / 1000),
+      // Sin `loyaltyClasses` en ningún caso: meter la clase en el enlace es
+      // otra forma de reescribirla (ver `claseSinReescribir`).
+      payload: {
+        loyaltyObjects: [creado ? { id: ids.objectId, classId: ids.classId } : objeto],
+      },
+    };
+    const token = sign(claims, sa.private_key, { algorithm: 'RS256' });
+
+    await this.prisma.paseEnEspera.update({
+      where: { id: paseId },
+      data: {
+        googleObjectId: ids.objectId,
+        walletPlatform: d.pase.walletPlatform ?? 'GOOGLE',
+      },
+    });
+    return `https://pay.google.com/gp/v/save/${token}`;
+  }
+
+  /** Reagendó, canceló o agendó otra: el objeto enseña la cita nueva. */
+  async actualizarPaseEnEspera(paseId: string): Promise<void> {
+    const d = await cargarPaseEnEspera(this.prisma, paseId);
+    if (!d?.pase.googleObjectId || d.pase.activadoEn) return;
+    const sa = this.loadServiceAccount();
+    const ids = this.buildIds(this.comoPase(d));
+    if (!sa || !ids) return;
+    const wallet = await this.clienteDelPush(sa);
+    await wallet.loyaltyobject.patch({
+      resourceId: d.pase.googleObjectId,
+      requestBody: this.objetoDelPaseEnEspera(d, ids.classId, ids.objectId) as any,
+    });
+  }
+
+  /**
+   * Justo antes de convertir el objeto en la tarjeta: borra los textos y el
+   * enlace de la cita. El `buildObject` de la tarjeta no siempre trae
+   * `textModulesData`/`linksModuleData`, y en un PATCH lo que no viene NO se
+   * borra: sin esto, la tarjeta seguiría diciendo «Tu cita… Al llegar…».
+   */
+  async quitarRastrosDeCita(objectId: string): Promise<void> {
+    const sa = this.loadServiceAccount();
+    if (!sa) return;
+    const wallet = await this.clienteDelPush(sa);
+    await wallet.loyaltyobject.patch({
+      resourceId: objectId,
+      requestBody: { textModulesData: [], linksModuleData: { uris: [] } } as any,
+    });
   }
 
   async pushUpdate(

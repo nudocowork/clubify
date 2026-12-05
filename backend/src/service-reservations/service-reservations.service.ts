@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -10,6 +11,16 @@ import { PrismaService } from '../common/prisma/prisma.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { GrowBusinessService } from '../integrations/grow-business.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { WalletService } from '../wallet/wallet.service';
+import { GoogleWalletService } from '../wallet/google-wallet.service';
+import { AutomationsService } from '../automations/automations.service';
+import { genQrToken } from '../passes/passes.service';
+import { sellosDeBienvenida } from '../passes/sellos-de-bienvenida';
+import {
+  nuevaLlaveDePase,
+  nuevaSerieDeTarjeta,
+  nuevoCodigoDeCita,
+} from '../wallet/pase-en-espera';
 import {
   brandGrowCreds,
   BRAND_GROW_SELECT,
@@ -113,6 +124,9 @@ export class ServiceReservationsService {
     private prisma: PrismaService,
     private growBusiness: GrowBusinessService,
     private notifications: NotificationsService,
+    private wallet: WalletService,
+    private googleWallet: GoogleWalletService,
+    private automations: AutomationsService,
   ) {}
 
   private tid(user: AuthUser, override?: string): string {
@@ -676,6 +690,10 @@ export class ServiceReservationsService {
       startAt: appt.startAt,
       endAt: appt.endAt,
       manageToken: appt.manageToken,
+      // Fase 2: qué botón de wallet enseñar en la confirmación.
+      wallet: await this.opcionDeWallet(tid, appt.customerId).catch(() => ({
+        modo: 'ninguno' as const,
+      })),
     };
   }
 
@@ -691,7 +709,14 @@ export class ServiceReservationsService {
     const [tenant, provider] = await Promise.all([
       this.prisma.tenant.findUnique({
         where: { id: a.tenantId },
-        select: { brandName: true, slug: true, timezone: true, primaryColor: true, logoUrl: true },
+        select: {
+          brandName: true,
+          slug: true,
+          timezone: true,
+          primaryColor: true,
+          logoUrl: true,
+          whiteLabel: { select: { name: true } },
+        },
       }),
       a.providerId
         ? this.prisma.serviceProvider.findUnique({
@@ -714,13 +739,20 @@ export class ServiceReservationsService {
       timezone: tenant?.timezone ?? 'America/Bogota',
       primaryColor: tenant?.primaryColor ?? null,
       logoUrl: tenant?.logoUrl ?? null,
+      // Pie «Reservas con X» de la página de gestión: la marca real, igual que
+      // en `publicInfo`. Estaba «Clubify» a mano en el frontend.
+      platformName: tenant?.whiteLabel?.name ?? 'Clubify',
+      // Fase 2: para volver a guardar el pase (o ver la tarjeta) desde aquí.
+      wallet: await this.opcionDeWallet(a.tenantId, a.customerId).catch(() => ({
+        modo: 'ninguno' as const,
+      })),
     };
   }
 
   async cancelByToken(token: string) {
     const a = await this.prisma.appointment.findUnique({
       where: { manageToken: token },
-      select: { id: true, status: true, startAt: true },
+      select: { id: true, status: true, startAt: true, tenantId: true, customerId: true },
     });
     if (!a) throw new NotFoundException('Cita no encontrada.');
     if (a.status === 'cancelled')
@@ -731,6 +763,10 @@ export class ServiceReservationsService {
       where: { id: a.id },
       data: { status: 'cancelled' },
     });
+    // El pase de la wallet pasa a «Cita cancelada».
+    void this.refrescarPaseEnEspera(a, false).catch((e) =>
+      this.logger.warn(`Pase en espera tras cancelar ${a.id}: ${e?.message ?? e}`),
+    );
     return { ok: true, status: 'cancelled' };
   }
 
@@ -785,7 +821,306 @@ export class ServiceReservationsService {
     // Aviso del nuevo horario: SMS al negocio + push al cliente con tarjeta.
     void this.avisarAlNegocio(updated, 'reagendada');
     void this.avisarAlCliente(updated, 'confirm');
+    // Y el pase de la wallet se actualiza solo con la hora nueva.
+    void this.refrescarPaseEnEspera(updated, true).catch((e) =>
+      this.logger.warn(`Pase en espera tras reagendar ${updated.id}: ${e?.message ?? e}`),
+    );
     return { ok: true, startAt: updated.startAt, endAt: updated.endAt };
+  }
+
+  // ───────────────── Pase de la cita en la wallet (Fase 2) ─────────────────
+  //
+  // El pase que el cliente guarda al agendar NACE como su tarjeta de sellos,
+  // «en espera» (`PaseEnEspera`), y se convierte en la tarjeta real cuando el
+  // negocio lo escanea. Ver `wallet/pase-en-espera.ts`.
+
+  /**
+   * La tarjeta en la que se convierte el pase: la misma que usan las reservas
+   * de mesa — la primera de SELLOS activa, sin club ni alianza.
+   */
+  private tarjetaDeSellos(tenantId: string) {
+    return this.prisma.card.findFirst({
+      where: {
+        tenantId,
+        type: 'STAMPS',
+        isActive: true,
+        clubPlanId: null,
+        convenioId: null,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  /**
+   * Qué se le ofrece al cliente después de agendar:
+   *  - `tarjeta`: ya tiene la tarjeta → su cita le llega ahí (push) y al
+   *    llegar la escanea como siempre. Un segundo pase sería duplicarla.
+   *  - `pase`: no la tiene → «Agregar a Apple Wallet / Google Wallet».
+   *  - `ninguno`: el negocio no tiene tarjeta de sellos activa.
+   */
+  async opcionDeWallet(
+    tenantId: string,
+    customerId: string | null,
+  ): Promise<{ modo: 'tarjeta'; passId: string } | { modo: 'pase' } | { modo: 'ninguno' }> {
+    if (!customerId) return { modo: 'ninguno' };
+    const card = await this.tarjetaDeSellos(tenantId);
+    if (!card) return { modo: 'ninguno' };
+    const pass = await this.prisma.pass.findUnique({
+      where: { cardId_customerId: { cardId: card.id, customerId } },
+      select: { id: true, status: true },
+    });
+    if (pass && pass.status !== 'REVOKED') return { modo: 'tarjeta', passId: pass.id };
+    return { modo: 'pase' };
+  }
+
+  /**
+   * Crea (o reutiliza) el pase en espera de la cita y lo apunta a ESTA cita.
+   * Uno por cliente y tarjeta: si vuelve a agendar antes de venir, es el mismo
+   * pase con la cita nueva. Se crea al pedir el pase, no al agendar: quien no
+   * lo guarda no deja nada.
+   */
+  private async paseDeLaCita(token: string): Promise<string> {
+    const a = await this.prisma.appointment.findUnique({
+      where: { manageToken: token },
+      select: { id: true, tenantId: true, customerId: true },
+    });
+    if (!a) throw new NotFoundException('Cita no encontrada.');
+    if (!a.customerId) throw new BadRequestException('Esta cita no tiene un cliente asociado.');
+    const card = await this.tarjetaDeSellos(a.tenantId);
+    if (!card) throw new NotFoundException('Este negocio todavía no tiene tarjeta de sellos.');
+    const yaLaTiene = await this.prisma.pass.findUnique({
+      where: { cardId_customerId: { cardId: card.id, customerId: a.customerId } },
+      select: { id: true },
+    });
+    if (yaLaTiene) throw new ConflictException('Ya tienes la tarjeta de este negocio en tu wallet.');
+    const clave = { cardId_customerId: { cardId: card.id, customerId: a.customerId } };
+    try {
+      const pase = await this.prisma.paseEnEspera.upsert({
+        where: clave,
+        update: { appointmentId: a.id },
+        create: {
+          tenantId: a.tenantId,
+          cardId: card.id,
+          customerId: a.customerId,
+          serialNumber: nuevaSerieDeTarjeta(),
+          authToken: nuevaLlaveDePase(),
+          codigo: nuevoCodigoDeCita(),
+          appointmentId: a.id,
+        },
+      });
+      return pase.id;
+    } catch (e: any) {
+      // Dos toques seguidos al botón: el otro lo creó entre medias.
+      if (e?.code !== 'P2002') throw e;
+      const pase = await this.prisma.paseEnEspera.findUnique({ where: clave });
+      if (!pase) throw e;
+      return pase.id;
+    }
+  }
+
+  async paseAppleDeLaCita(token: string): Promise<Buffer> {
+    return this.wallet.generarPaseEnEspera(await this.paseDeLaCita(token));
+  }
+
+  async paseGoogleDeLaCita(token: string): Promise<{ url: string }> {
+    return { url: await this.googleWallet.urlPaseEnEspera(await this.paseDeLaCita(token)) };
+  }
+
+  /**
+   * Si el cliente tiene un pase en espera, que enseñe lo último de su cita.
+   * `apuntarAqui`: la cita nueva o reagendada pasa a ser la del pase; al
+   * cancelar solo se refresca si era la que enseñaba (otra cita viva no se pisa).
+   */
+  private async refrescarPaseEnEspera(
+    appt: { id: string; tenantId: string; customerId: string | null },
+    apuntarAqui: boolean,
+  ): Promise<void> {
+    if (!appt.customerId) return;
+    const pase = await this.prisma.paseEnEspera.findFirst({
+      where: { tenantId: appt.tenantId, customerId: appt.customerId, activadoEn: null },
+      select: { id: true, appointmentId: true },
+    });
+    if (!pase) return;
+    if (!apuntarAqui && pase.appointmentId !== appt.id) return;
+    // El update toca `updatedAt`: sin eso el iPhone recibe un 304 y se queda
+    // con la cita vieja.
+    await this.prisma.paseEnEspera.update({
+      where: { id: pase.id },
+      data: { appointmentId: appt.id },
+    });
+    await this.wallet.avisarPaseEnEspera(pase.id);
+  }
+
+  /**
+   * El cliente llegó: su cita de HOY (en la zona del negocio) que siga viva
+   * pasa a completada. Devuelve cuál, para enseñársela al cajero.
+   */
+  async marcarLlegada(
+    tenantId: string,
+    customerId: string,
+  ): Promise<{ id: string; servicio: string | null; startAt: Date } | null> {
+    const t = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { timezone: true },
+    });
+    const tz = t?.timezone || 'America/Bogota';
+    const hoy = dateStrInTz(new Date(), tz);
+    const cita = await this.prisma.appointment.findFirst({
+      where: {
+        tenantId,
+        customerId,
+        status: { in: ['confirmed', 'pending'] },
+        startAt: {
+          gte: localMinutesToUtc(hoy, 0, tz),
+          lt: localMinutesToUtc(hoy, 24 * 60, tz),
+        },
+      },
+      orderBy: { startAt: 'asc' },
+      include: { service: { select: { name: true } } },
+    });
+    if (!cita) return null;
+    // Condicional: si otro escaneo ya la completó, no se repite nada.
+    await this.prisma.appointment.updateMany({
+      where: { id: cita.id, status: { in: ['confirmed', 'pending'] } },
+      data: { status: 'completed' },
+    });
+    return { id: cita.id, servicio: cita.service?.name ?? null, startAt: cita.startAt };
+  }
+
+  /**
+   * El negocio escaneó el pase de la cita: el pase en espera se convierte en la
+   * tarjeta de sellos.
+   *
+   * Se crea la `Pass` con el MISMO id, serie y llave que el pase en espera, se
+   * le pasan los iPhones registrados y se avisa a Apple y a Google: el pase
+   * que el cliente tiene en el teléfono se convierte solo, sin reinstalar.
+   *
+   * NO suma el sello de la visita: eso lo hace el escáner con `stamps.record`,
+   * el mismo camino que cualquier sello (tope diario, monto mínimo, premios).
+   * Escribir el número aquí se saltaría esas reglas.
+   *
+   * Idempotente: un segundo escaneo (el teléfono aún no se actualizó) devuelve
+   * la misma tarjeta sin crear nada.
+   */
+  async activarPaseEnEspera(
+    user: AuthUser,
+    codigo: string,
+  ): Promise<{
+    passId: string;
+    nueva: boolean;
+    cita: { id: string; servicio: string | null; startAt: Date } | null;
+  }> {
+    const pase = await this.prisma.paseEnEspera.findUnique({ where: { codigo } });
+    if (!pase) {
+      throw new NotFoundException(
+        'Pase de cita no encontrado. Pídele al cliente que abra el pase de su cita en la wallet.',
+      );
+    }
+    if (user.role !== 'SUPER_ADMIN' && user.tenantId !== pase.tenantId) {
+      // Sin nombrar el otro negocio (aislamiento entre tenants).
+      throw new ForbiddenException(
+        'Este pase pertenece a otro negocio. Verifica que iniciaste sesión con la cuenta de la sede correcta.',
+      );
+    }
+    const cita = await this.marcarLlegada(pase.tenantId, pase.customerId);
+
+    // Ya tiene la tarjeta (este pase ya se activó, o se la dieron por otro
+    // lado mientras tanto): se sigue con ella. Nunca dos tarjetas.
+    const existente = await this.prisma.pass.findUnique({
+      where: { cardId_customerId: { cardId: pase.cardId, customerId: pase.customerId } },
+      select: { id: true },
+    });
+    if (existente) {
+      if (!pase.activadoEn) {
+        await this.prisma.paseEnEspera.update({
+          where: { id: pase.id },
+          data: { activadoEn: new Date() },
+        });
+      }
+      return { passId: existente.id, nueva: false, cita };
+    }
+
+    const card = await this.prisma.card.findUnique({ where: { id: pase.cardId } });
+    if (!card || !card.isActive) {
+      throw new BadRequestException('La tarjeta de sellos de este negocio ya no está activa.');
+    }
+    const customer = await this.prisma.customer.findUnique({
+      where: { id: pase.customerId },
+      select: { fullName: true },
+    });
+    const dispositivos = await this.prisma.paseEnEsperaDispositivo.findMany({
+      where: { paseId: pase.id },
+    });
+    const ahora = new Date();
+    try {
+      await this.prisma.$transaction([
+        this.prisma.pass.create({
+          data: {
+            id: pase.id,
+            tenantId: pase.tenantId,
+            cardId: pase.cardId,
+            customerId: pase.customerId,
+            serialNumber: pase.serialNumber,
+            authToken: pase.authToken,
+            qrToken: genQrToken(),
+            // «Sellos al instalar» de la tarjeta, como cualquier tarjeta nueva.
+            stampsCount: sellosDeBienvenida(card),
+            googleObjectId: pase.googleObjectId,
+            walletPlatform: pase.walletPlatform,
+            walletInstalledAt: pase.walletInstalledAt,
+            lastActivityAt: ahora,
+          },
+        }),
+        ...dispositivos.map((d) =>
+          this.prisma.walletDevice.create({
+            data: {
+              passId: pase.id,
+              deviceLibraryId: d.deviceLibraryId,
+              pushToken: d.pushToken,
+              platform: 'APPLE',
+            },
+          }),
+        ),
+        this.prisma.paseEnEspera.update({
+          where: { id: pase.id },
+          data: { activadoEn: ahora },
+        }),
+      ]);
+    } catch (e: any) {
+      // Dos cajeros escanearon a la vez: el otro ya la creó.
+      if (e?.code !== 'P2002') throw e;
+      const ganador = await this.prisma.pass.findUnique({
+        where: { cardId_customerId: { cardId: pase.cardId, customerId: pase.customerId } },
+        select: { id: true },
+      });
+      if (!ganador) throw e;
+      return { passId: ganador.id, nueva: false, cita };
+    }
+
+    // Google: primero se borran los textos de la cita y después va el PATCH
+    // normal de la tarjeta (en un PATCH, lo que no viene no se borra).
+    if (pase.googleObjectId) {
+      await this.googleWallet.quitarRastrosDeCita(pase.googleObjectId).catch((e) => {
+        this.logger.warn(`Activación ${pase.id}: Google sin limpiar (${e?.message ?? e})`);
+      });
+    }
+    this.wallet.pushPassUpdate(pase.id).catch((e) => {
+      this.logger.warn(`Activación ${pase.id}: push falló (${e?.message ?? e})`);
+    });
+    // Bienvenida, como cualquier tarjeta nueva. Sale AHORA y no al agendar:
+    // hasta hoy no era cliente con tarjeta.
+    this.automations
+      .emit('PASS_CREATED', {
+        tenantId: pase.tenantId,
+        customerId: pase.customerId,
+        cardId: pase.cardId,
+        passId: pase.id,
+        customerName: customer?.fullName ?? '',
+        cardName: card.name,
+      })
+      .catch(() => null);
+    this.logger.log(`Pase en espera ${pase.id} → tarjeta de sellos (cita ${cita?.id ?? '—'})`);
+    return { passId: pase.id, nueva: true, cita };
   }
 
   // ───────────────── Citas ─────────────────
@@ -922,6 +1257,10 @@ export class ServiceReservationsService {
     // desconocido (cierra la pasarela que abría el reagendado por token).
     void this.avisarAlNegocio(appt, 'nueva');
     void this.avisarAlCliente(appt, 'confirm');
+    // Si ya guardó un pase de una cita anterior, ahora enseña esta.
+    void this.refrescarPaseEnEspera(appt, true).catch((e) =>
+      this.logger.warn(`Pase en espera tras agendar ${appt.id}: ${e?.message ?? e}`),
+    );
     return appt;
   }
 
@@ -952,7 +1291,12 @@ export class ServiceReservationsService {
       select: { id: true },
     });
     if (!owned) throw new NotFoundException('Cita no encontrada.');
-    return this.prisma.appointment.update({ where: { id }, data: { status } });
+    const updated = await this.prisma.appointment.update({ where: { id }, data: { status } });
+    // Cancelada o «no asistió» desde el panel: el pase de la wallet lo refleja.
+    void this.refrescarPaseEnEspera(updated, false).catch((e) =>
+      this.logger.warn(`Pase en espera tras cambio de estado ${id}: ${e?.message ?? e}`),
+    );
+    return updated;
   }
 
   // ───────────────── Notificaciones (Fase 4) ─────────────────

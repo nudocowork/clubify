@@ -8,6 +8,22 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-05 (212) — Citas, Fase 2: el pase de la cita se convierte en tarjeta de sellos
+
+**Commiteado y empujado, SIN desplegar. Migración YA aplicada en prod** (tablas `PaseEnEspera` y `PaseEnEsperaDispositivo`, verificadas columna por columna y leídas con Prisma).
+
+- **Qué hace:** al agendar, el cliente SIN tarjeta puede guardar la cita en Apple o Google Wallet. El pase NACE como su tarjeta de sellos «en espera» (logo y color de la tarjeta, PDF417 `clubify-cita:<código>`, «Creado por <marca>») y enseña la cita. Al escanearlo en el local se crea la `Pass` con el MISMO id, serie y llave → el pase del teléfono se convierte solo en la tarjeta, sin reinstalar. Se suma el sello de la visita con `stamps.record` (mismas reglas: tope diario, monto mínimo), la cita queda `completed` y sale la bienvenida (`PASS_CREATED`).
+- **Quien ya tiene tarjeta:** no recibe un segundo pase. Al escanear su tarjeta, si tenía cita hoy se marca completada y el cajero la ve.
+- **Reagendar o cancelar** actualiza el pase solo (APNs + PATCH de Google).
+- **Por qué fuera de `Pass`:** ~80 consultas cuentan o recorren tarjetas; alguien que agendó y no vino no puede colarse en métricas, envíos masivos ni automatizaciones.
+- **Google:** el pase en espera NUNCA reescribe la clase de la tarjeta (avisaría a todos sus clientes, como con Aldehir el 2026-10-14); solo la crea si no existe.
+- **Dónde:** `wallet/pase-en-espera.ts`; desvíos por serie en `wallet.controller.ts` (como el laboratorio); `ServiceReservationsService.activarPaseEnEspera`; rama `clubify-cita:` en el escáner; `frontend/src/app/cita/_wallet/BotonesWallet.tsx`.
+- **De paso:** el pie de `/cita/gestion` decía «Reservas con Clubify» escrito a mano (fuga de marca); ahora sale la marca real.
+- **Tests:** `pase-de-cita.spec.ts` (14) y `pase-de-cita-escaner.spec.ts` (4).
+- **Preexistente, no es de esta fase:** 2 tests de club en `scanner-tipos.spec.ts` fallan también en `main` limpio (comprobado en un worktree sin cambios).
+- **Pendiente:** desplegar backend y luego frontend. Probar con un iPhone y un Android reales: cita en un negocio con tarjeta de sellos → guardar el pase → escanearlo → ver que se convierte.
+- `schema.prisma`: commit SOLO de los dos modelos nuevos; el resto del diff sigue siendo de la otra máquina.
+
 ## 2026-12-05 (211) — Citas: el SMS va solo al negocio; push al cliente con tarjeta
 
 **DESPLEGADO 2026-12-05** (backend `3b1ecab` y frontend; verificado en el dominio). Migración `Appointment.customerEmail` aplicada antes. Ojo: los dos primeros deploys del backend fallaron por un error de tipos en `avisos-de-cita.spec.ts` (`nest build` compila los specs) y durante ~20 min el frontend nuevo convivió con el backend viejo: reservas con correo daban 400. Arreglado en `3b1ecab7`.

@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import { BotonesWallet, type OpcionWallet } from '../../_wallet/BotonesWallet';
 
 // Fase 5 (PDF245 P7): gestión de cita por el cliente (reagendar / cancelar) vía
 // token. Consume /public/service-reservations/manage/:token (sin auth).
@@ -22,6 +23,9 @@ type Appt = {
   timezone: string;
   primaryColor: string | null;
   logoUrl: string | null;
+  /** Marca de la plataforma del negocio (marca blanca o Clubify). */
+  platformName?: string | null;
+  wallet?: OpcionWallet;
 };
 
 const todayStr = () => {
@@ -272,12 +276,27 @@ export default function GestionCitaPage() {
                       {msg}
                     </div>
                   )}
+
+                  {!rescheduling && (
+                    <BotonesWallet
+                      token={token}
+                      wallet={appt.wallet}
+                      accent={accent}
+                      negocio={appt.businessName}
+                    />
+                  )}
                 </>
               )}
             </>
           )}
         </div>
-        <div className="text-center text-[11px] mt-4" style={{ color: '#c0c6cd' }}>Reservas con Clubify</div>
+        {/* La marca del negocio, nunca «Clubify» a mano: un negocio de marca
+            blanca le estaba enseñando la plataforma a su propio cliente. */}
+        {appt?.platformName && (
+          <div className="text-center text-[11px] mt-4" style={{ color: '#c0c6cd' }}>
+            Reservas con {appt.platformName}
+          </div>
+        )}
       </div>
     </div>
   );

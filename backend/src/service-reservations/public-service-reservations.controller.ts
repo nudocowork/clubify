@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
+import { Response } from 'express';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { Throttle } from '@nestjs/throttler';
 import { Public } from '../common/decorators/public.decorator';
@@ -59,6 +60,31 @@ export class PublicServiceReservationsController {
   @Get('manage/:token')
   getByToken(@Param('token') token: string) {
     return this.svc.getByToken(token);
+  }
+
+  // ─── Pase de la cita en la wallet — Fase 2 ───
+  // Por el `manageToken` (secreto), nunca por el id de la cita: con el id
+  // cualquiera bajaría el pase —y el código que activa la tarjeta— de otro.
+  // El pase nace como la tarjeta de sellos «en espera» y se convierte en la
+  // tarjeta real cuando el negocio lo escanea.
+
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
+  @Get('manage/:token/wallet/apple')
+  async walletApple(@Param('token') token: string, @Res() res: Response) {
+    const buf = await this.svc.paseAppleDeLaCita(token);
+    res.set({
+      'Content-Type': 'application/vnd.apple.pkpass',
+      'Content-Disposition': 'attachment; filename="cita.pkpass"',
+    });
+    res.send(buf);
+  }
+
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
+  @Get('manage/:token/wallet/google')
+  walletGoogle(@Param('token') token: string) {
+    return this.svc.paseGoogleDeLaCita(token);
   }
 
   @Public()

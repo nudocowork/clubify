@@ -76,6 +76,11 @@ export class WalletController {
       return { ok: true };
     }
     const pass = await this.prisma.pass.findUnique({ where: { serialNumber: serial } });
+    // Pase en ESPERA (Fase 2 de citas): todavía no es una `Pass`. Solo se mira
+    // cuando la serie no está en `Pass`: las tarjetas no pagan consulta extra.
+    if (!pass && (await this.registrarPaseEnEspera(serial, token, deviceLibId, body.pushToken))) {
+      return { ok: true };
+    }
     if (!pass) {
       this.logger.warn(`REGISTER rejected: pass serial ${serial} not found`);
       // Apple PassKit espera 401 (no 201 con body de error) — si devolvemos
@@ -118,7 +123,12 @@ export class WalletController {
       return { ok: true };
     }
     const pass = await this.prisma.pass.findUnique({ where: { serialNumber: serial } });
-    if (!pass) return { ok: true };
+    if (!pass) {
+      await this.prisma.paseEnEsperaDispositivo
+        .deleteMany({ where: { deviceLibraryId: deviceLibId, pase: { serialNumber: serial } } })
+        .catch(() => null);
+      return { ok: true };
+    }
     await this.prisma.walletDevice.deleteMany({
       where: { passId: pass.id, deviceLibraryId: deviceLibId },
     });
@@ -128,7 +138,7 @@ export class WalletController {
   @Public()
   @Get('v1/devices/:deviceLibId/registrations/:passTypeId')
   async listUpdates(@Param('deviceLibId') deviceLibId: string) {
-    const [devices, deLaboratorio] = await Promise.all([
+    const [devices, deLaboratorio, enEspera] = await Promise.all([
       this.prisma.walletDevice.findMany({
         where: { deviceLibraryId: deviceLibId },
         include: { pass: true },
@@ -136,10 +146,20 @@ export class WalletController {
       // Sin esto, el iPhone recibe el push de una prueba del laboratorio,
       // pregunta qué cambió, no la ve en la lista y no la vuelve a pedir.
       this.laboratorio.serialesDelDispositivo(deviceLibId),
+      // Lo mismo con los pases en espera (citas): si no salen aquí, el iPhone
+      // no pide la cita reagendada. Los activados ya están en `walletDevice`.
+      this.prisma.paseEnEsperaDispositivo.findMany({
+        where: { deviceLibraryId: deviceLibId, pase: { activadoEn: null } },
+        select: { pase: { select: { serialNumber: true } } },
+      }),
     ]);
     return {
       lastUpdated: new Date().toISOString(),
-      serialNumbers: [...devices.map((d) => d.pass.serialNumber), ...deLaboratorio],
+      serialNumbers: [
+        ...devices.map((d) => d.pass.serialNumber),
+        ...deLaboratorio,
+        ...enEspera.map((d) => d.pase.serialNumber),
+      ],
     };
   }
 
@@ -194,6 +214,7 @@ export class WalletController {
     // rastro y no hay forma de saber si el iPhone llegó, con qué
     // If-Modified-Since, ni qué le contestamos (Konys, 2026-10-12).
     const ims = req.headers['if-modified-since'];
+    if (!meta && (await this.enviarPaseEnEspera(serial, token, req, res))) return;
     if (!meta) {
       this.logger.warn(`FETCH ${serial}: 401 (token ${token ? `de ${token.length} caracteres` : 'vacío'})`);
       res.status(401).end();
@@ -217,6 +238,62 @@ export class WalletController {
       'Last-Modified': meta.lastUpdated.toUTCString(),
     });
     res.send(buf);
+  }
+
+  /**
+   * Registro de un iPhone en un pase EN ESPERA (Fase 2 de citas). `false` si la
+   * serie no es de un pase en espera vivo o la llave no casa: quien llama
+   * responde el 401 de siempre.
+   */
+  private async registrarPaseEnEspera(
+    serial: string,
+    token: string,
+    deviceLibId: string,
+    pushToken: string,
+  ): Promise<boolean> {
+    const pase = await this.prisma.paseEnEspera.findUnique({ where: { serialNumber: serial } });
+    if (!pase || pase.activadoEn || pase.authToken !== token) return false;
+    await this.prisma.paseEnEsperaDispositivo.upsert({
+      where: { paseId_deviceLibraryId: { paseId: pase.id, deviceLibraryId: deviceLibId } },
+      update: { pushToken },
+      create: { paseId: pase.id, deviceLibraryId: deviceLibId, pushToken },
+    });
+    if (!pase.walletInstalledAt) {
+      await this.prisma.paseEnEspera
+        .update({
+          where: { id: pase.id },
+          data: { walletPlatform: 'APPLE', walletInstalledAt: new Date() },
+        })
+        .catch(() => null);
+    }
+    this.logger.log(`REGISTER OK (pase en espera): ${pase.id} device=${deviceLibId.slice(0, 12)}`);
+    return true;
+  }
+
+  /** Descarga de un pase EN ESPERA. `false` = no es uno (o la llave no casa). */
+  private async enviarPaseEnEspera(
+    serial: string,
+    token: string,
+    req: Request,
+    res: Response,
+  ): Promise<boolean> {
+    const meta = await this.wallet.metaPaseEnEspera(serial, token);
+    if (!meta) return false;
+    // Last-Modified va en segundos: se compara a esa precisión o nunca daría 304.
+    const segundos = Math.floor(meta.lastUpdated.getTime() / 1000) * 1000;
+    const ims = req.headers['if-modified-since'];
+    if (ims && new Date(String(ims)).getTime() >= segundos) {
+      res.status(304).end();
+      return true;
+    }
+    const buf = await this.wallet.generarPaseEnEspera(meta.id);
+    this.logger.log(`FETCH ${serial}: 200 ${buf.length}b (pase en espera)`);
+    res.set({
+      'Content-Type': 'application/vnd.apple.pkpass',
+      'Last-Modified': meta.lastUpdated.toUTCString(),
+    });
+    res.send(buf);
+    return true;
   }
 
   private async enviarPaseDeLaboratorio(serial: string, token: string, req: Request, res: Response) {

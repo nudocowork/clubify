@@ -6851,6 +6851,59 @@ model Appointment {
   @@index([providerId, startAt])
 }
 
+/// Tarjeta de sellos que TODAVÍA NO EXISTE: el pase que el cliente guarda en su
+/// wallet al agendar una cita (Fase 2 de citas). Se ve con el logo, el color y
+/// el PDF417 de la tarjeta, pero enseña la cita en vez de los sellos.
+///
+/// Vive FUERA de `Pass` a propósito: hay ~80 consultas que cuentan o recorren
+/// tarjetas (métricas, envíos masivos, automatizaciones de inactividad y
+/// cumpleaños) y alguien que agendó y nunca vino no puede colarse en ninguna.
+///
+/// Al escanearlo en el local se crea la `Pass` con ESTE MISMO `id`, `serialNumber`
+/// y `authToken`: Apple pide el pase por su serie y Google identifica el objeto
+/// por `pass_<id>`, así que el pase que el cliente ya tiene en el teléfono se
+/// convierte solo en la tarjeta de sellos, sin reinstalar nada.
+///
+/// Sin relaciones a Tenant/Card/Customer, como `Appointment`.
+model PaseEnEspera {
+  /// Será el `id` de la Pass al activarse.
+  id                String                    @id @default(uuid())
+  tenantId          String
+  cardId            String
+  customerId        String
+  serialNumber      String                    @unique
+  authToken         String
+  /// Lo que va en el PDF417 detrás de `clubify-cita:`. Secreto.
+  codigo            String                    @unique
+  /// La cita que enseña el pase (la última que agendó).
+  appointmentId     String?
+  googleObjectId    String?
+  walletPlatform    WalletPlatform?
+  walletInstalledAt DateTime?
+  /// Cuándo se escaneó y se convirtió en `Pass`. Null = sigue en espera.
+  activadoEn        DateTime?
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+  dispositivos      PaseEnEsperaDispositivo[]
+
+  @@unique([cardId, customerId])
+  @@index([tenantId])
+}
+
+/// iPhones donde está instalado un pase en espera (equivale a `WalletDevice`).
+/// Al activarse el pase se copian a `WalletDevice` con el `passId` nuevo.
+model PaseEnEsperaDispositivo {
+  id              String       @id @default(uuid())
+  paseId          String
+  pase            PaseEnEspera @relation(fields: [paseId], references: [id], onDelete: Cascade)
+  deviceLibraryId String
+  pushToken       String
+  createdAt       DateTime     @default(now())
+
+  @@unique([paseId, deviceLibraryId])
+  @@index([deviceLibraryId])
+}
+
 /// Token de integración POR NEGOCIO (Onboarding Sync API, Fase B). Permiso
 /// ÚNICO sobre su `tenantId` — nunca una API key global. Se guarda solo el
 /// sha256 del token (`tokenHash`); el valor en claro se muestra una vez al

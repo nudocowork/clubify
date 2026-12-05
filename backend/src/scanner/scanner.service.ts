@@ -1,4 +1,11 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { StampAction } from '@prisma/client';
 import { verify, decode } from 'jsonwebtoken';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { AppConfigService } from '../common/config/app-config.service';
@@ -8,6 +15,9 @@ import { ReservationsService } from '../reservations/reservations.service';
 import { resolveWalletAdvanced } from '../common/white-label/wallet-advanced.util';
 import { ConveniosCanjeService } from '../convenios/convenios-canje.service';
 import { ClubService } from '../club/club.service';
+import { ServiceReservationsService } from '../service-reservations/service-reservations.service';
+import { StampsService } from '../stamps/stamps.service';
+import { PROTOCOLO_CITA } from '../wallet/pase-en-espera';
 
 const QR_RESERVATION_PROTOCOL = 'clubify-reservation:';
 
@@ -44,6 +54,10 @@ export class ScannerService {
     private reservations: ReservationsService,
     private convenios: ConveniosCanjeService,
     private club: ClubService,
+    // Fase 2 de citas. @Optional para que las pruebas que montan el escáner
+    // con sus seis dependencias de siempre sigan compilando; Nest las inyecta.
+    @Optional() private citas?: ServiceReservationsService,
+    @Optional() private stamps?: StampsService,
   ) {}
 
   async verifyQr(user: AuthUser, qrToken: string) {
@@ -52,6 +66,15 @@ export class ScannerService {
     // Devolver 401 hacía que el frontend api.ts redirigiera a /login?expired
     // como si el usuario hubiera perdido la sesión.
     if (!value) throw new BadRequestException('Código vacío');
+
+    // PASE DE CITA (Fase 2): `clubify-cita:<código>`. El pase en espera que el
+    // cliente guardó al agendar se convierte en su tarjeta de sellos, se suma
+    // el sello de la visita y el cajero cae en la pantalla de sellos de
+    // siempre, con la tarjeta recién creada. Mismo patrón que la reserva de
+    // mesa: se reconoce por el prefijo y se delega.
+    if (value.startsWith(PROTOCOLO_CITA)) {
+      return this.escanearPaseDeCita(user, value.slice(PROTOCOLO_CITA.length).trim());
+    }
 
     // Pase de reserva: clubify-reservation:<id>. El scanner del staff lo
     // detecta acá → delega a ReservationsService.handleScannedReservation
@@ -151,6 +174,14 @@ export class ScannerService {
       return { kind: 'info' as const, pass };
     }
 
+    // CITA DE HOY (Fase 2): el cliente que ya tenía tarjeta llega con ella; si
+    // tenía cita hoy, queda como completada y el cajero la ve. Solo en negocios
+    // con citas: el resto de escaneos no paga ni una consulta.
+    const citaDeHoy =
+      this.citas && (pass as any).tenant?.serviceReservationsEnabled && pass.customerId
+        ? await this.citas.marcarLlegada(pass.tenantId, pass.customerId).catch(() => null)
+        : null;
+
     const recent = await this.prisma.stamp.findMany({
       where: { passId: pass.id },
       orderBy: { createdAt: 'desc' },
@@ -167,7 +198,54 @@ export class ScannerService {
     // fino (visitas, cashback, cupones legacy DISCOUNT/GIFT…) se sigue
     // decidiendo por card.type dentro de esa pantalla, como siempre.
     const kind: ScanKind = pass.card.type === 'COUPON' ? 'cupon' : 'sellos';
-    return { kind, pass, recent, walletAdvanced };
+    return { kind, pass, recent, walletAdvanced, ...(citaDeHoy ? { citaDeHoy } : {}) };
+  }
+
+  /**
+   * El pase de la cita se convierte en la tarjeta de sellos.
+   *
+   * 1. `activarPaseEnEspera` crea la tarjeta (idempotente) y marca la cita.
+   * 2. Si la tarjeta es NUEVA, se suma el sello de la visita con
+   *    `stamps.record`, el mismo camino que cualquier sello: tope diario,
+   *    monto mínimo, premios. Si una regla lo frena (p. ej. la tarjeta exige el
+   *    monto de la compra), la tarjeta queda creada y se le dice al cajero que
+   *    lo sume a mano. Un segundo escaneo NO vuelve a sumar.
+   * 3. Se sigue por el camino normal con el `qrToken` de la tarjeta nueva: el
+   *    cajero ve la misma pantalla de sellos de siempre.
+   */
+  private async escanearPaseDeCita(user: AuthUser, codigo: string) {
+    if (!codigo) throw new BadRequestException('Pase de cita inválido');
+    if (!this.citas) throw new BadRequestException('Las citas no están disponibles en este escáner.');
+    const r = await this.citas.activarPaseEnEspera(user, codigo);
+
+    let selloDeLaVisita = false;
+    let avisoSello: string | null = null;
+    if (r.nueva && this.stamps) {
+      try {
+        await this.stamps.record(user, {
+          passId: r.passId,
+          action: StampAction.STAMP,
+          locationId: (user as any).locationId ?? undefined,
+        });
+        selloDeLaVisita = true;
+      } catch (e: any) {
+        avisoSello =
+          `La tarjeta quedó creada, pero el sello de esta visita no se sumó solo ` +
+          `(${e?.message ?? 'error'}). Súmalo con el botón de sellar.`;
+      }
+    }
+
+    const pass = await this.prisma.pass.findUnique({
+      where: { id: r.passId },
+      select: { qrToken: true },
+    });
+    if (!pass) throw new NotFoundException('Tarjeta no encontrada');
+    const normal: any = await this.verifyQr(user, pass.qrToken);
+    return {
+      ...normal,
+      citaDeHoy: r.cita ?? normal.citaDeHoy ?? null,
+      paseDeCita: { tarjetaNueva: r.nueva, selloDeLaVisita, avisoSello },
+    };
   }
 
   private passInclude = {
@@ -178,6 +256,8 @@ export class ScannerService {
         brandName: true,
         primaryColor: true,
         logoUrl: true,
+        // Fase 2 de citas: solo con citas activas se busca la cita de hoy.
+        serviceReservationsEnabled: true,
         // Wallet V3 — permisos de la marca para gatear el escáner (botón -1,
         // ver historial/auditoría). Aislado por el whiteLabel del tenant.
         whiteLabel: { select: { walletAdvanced: true } },

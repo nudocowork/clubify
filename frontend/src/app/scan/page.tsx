@@ -1271,6 +1271,49 @@ export default function ScanPage() {
 
         {/* Sellos, visitas, cashback, puntos, membresía y cupones: la
             pantalla clásica sobre `data.pass`, sin cambios. */}
+        {/* Fase 2 de citas: el pase de la cita acaba de convertirse en su
+            tarjeta, o el cliente llegó con su tarjeta y tenía cita hoy. Va
+            encima de la tarjeta para que el cajero sepa qué acaba de pasar. */}
+        {esPantallaDePase && data.paseDeCita && (
+          <div
+            className="mt-3 rounded-[12px] px-3 py-2.5 text-sm"
+            style={
+              data.paseDeCita.avisoSello
+                ? { background: '#fffbeb', color: '#92400e' }
+                : { background: '#f0fdf4', color: '#166534' }
+            }
+          >
+            <div className="font-semibold">
+              {data.paseDeCita.tarjetaNueva
+                ? 'Tarjeta creada desde su cita'
+                : 'Su tarjeta ya estaba creada'}
+            </div>
+            <div className="text-[13px] mt-0.5">
+              {data.paseDeCita.tarjetaNueva
+                ? data.paseDeCita.selloDeLaVisita
+                  ? 'Se sumó el sello de esta visita.'
+                  : data.paseDeCita.avisoSello
+                : 'No se sumó otro sello. Súmalo solo si es una visita nueva.'}
+            </div>
+          </div>
+        )}
+        {esPantallaDePase && data.citaDeHoy && (
+          <div
+            className="mt-2 rounded-[12px] px-3 py-2.5 text-[13px]"
+            style={{ background: '#eff6ff', color: '#1e3a8a' }}
+          >
+            <span className="font-semibold">Cita de hoy</span>
+            {data.citaDeHoy.servicio ? `: ${data.citaDeHoy.servicio}` : ''}
+            {data.citaDeHoy.startAt
+              ? ` · ${new Intl.DateTimeFormat('es-CO', {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                }).format(new Date(data.citaDeHoy.startAt))}`
+              : ''}
+            {' — marcada como completada.'}
+          </div>
+        )}
+
         {esPantallaDePase && (
           <div className="card card-pad mt-3">
             <div className="flex items-center gap-3">

@@ -34,7 +34,15 @@ function montar(over: { tenant?: any; pases?: number } = {}) {
   };
   const grow: any = { sendSmsWithCreds: vi.fn().mockResolvedValue({ ok: true }) };
   const notifs: any = { enviarAClienteInterno: vi.fn().mockResolvedValue({}) };
-  const svc = new ServiceReservationsService(prisma, grow, notifs) as any;
+  // Wallet, Google y Automations son de la Fase 2: estos avisos no los usan.
+  const svc = new ServiceReservationsService(
+    prisma,
+    grow,
+    notifs,
+    {} as any,
+    {} as any,
+    {} as any,
+  ) as any;
   return { svc, prisma, grow, notifs };
 }
 
