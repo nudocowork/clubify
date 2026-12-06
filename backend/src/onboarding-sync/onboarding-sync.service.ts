@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../common/prisma/prisma.service';
 import { sanearPremiosIntermedios } from '../cards/premios-intermedios';
+import { validarEstiloDeTarjeta } from '../wallet/estilo-de-tarjeta';
 import { datosDePlanDeClub, datosDeConvenio } from './sync-club-convenio';
 import { ClubService } from '../club/club.service';
 import { ConveniosService } from '../convenios/convenios.service';
@@ -124,7 +125,87 @@ export function datosDeTarjetaDeSellos(b: any): Record<string, any> {
       data.stampsRequired ?? null,
     ) ?? []) as any;
   }
+  // ESTILO DE LA FRANJA («Taza que se llena», «Anillo»…). El Onboarding ya lo
+  // mandaba y esta lista blanca lo tiraba: el cliente elegía estilo y su
+  // tarjeta salía clásica. Misma validación que el panel (cards.service).
+  //
+  // Ausente = no tocar; `null` = volver al clásico (en Json, vacío es DbNull).
+  // Diferencia con el panel: un estilo inválido NO tumba la tarjeta. Allí hay
+  // alguien delante que corrige el 400; aquí no, y perder colores, tope y
+  // premios por una opción de estilo desconocida es peor. Se deja el estilo
+  // que ya tenía y queda en el log.
+  if (b && typeof b === 'object' && 'stripStyle' in b) {
+    try {
+      data.stripStyle =
+        (validarEstiloDeTarjeta(b.stripStyle) as any) ?? Prisma.DbNull;
+    } catch (e: any) {
+      console.warn(
+        `Sync de tarjeta «${name ?? '?'}»: stripStyle ignorado (${e?.message ?? e}).`,
+      );
+    }
+  }
   return data;
+}
+
+/**
+ * Las filas de horario que llegan del Onboarding, validadas UNA a UNA.
+ *
+ * Antes un solo tramo malo lanzaba 400 y tumbaba el PUT entero: el negocio se
+ * quedaba sin horario, incluidos los días correctos. Le pasaba a 13 de 63,
+ * casi todos bares que cierran después de medianoche (22:00–02:00 llegaba como
+ * end < start).
+ *
+ * - Tramo que cruza medianoche (endMin < startMin): se parte en dos, el resto
+ *   del día y la madrugada del día SIGUIENTE (sábado → domingo da la vuelta).
+ *   Así se guarda igual que si el Onboarding ya lo mandara partido.
+ * - `endMin: 0` con `startMin > 0` es «hasta medianoche»: se guarda como 1440.
+ * - Lo inválido se devuelve en `rechazados` con su índice y el motivo.
+ * - Duplicados exactos (p. ej. la madrugada que ya venía aparte) se funden.
+ */
+export function filasDeHorario(items: any[]): {
+  filas: { weekday: number; startMin: number; endMin: number }[];
+  rechazados: { item: number; motivo: string }[];
+  partidos: number;
+} {
+  const filas: { weekday: number; startMin: number; endMin: number }[] = [];
+  const rechazados: { item: number; motivo: string }[] = [];
+  const vistas = new Set<string>();
+  let partidos = 0;
+  const poner = (weekday: number, startMin: number, endMin: number) => {
+    const k = `${weekday}:${startMin}:${endMin}`;
+    if (vistas.has(k)) return;
+    vistas.add(k);
+    filas.push({ weekday, startMin, endMin });
+  };
+  items.forEach((h: any, i: number) => {
+    const weekday = Number(h?.weekday);
+    const startMin = Number(h?.startMin);
+    let endMin = Number(h?.endMin);
+    if (!Number.isInteger(weekday) || weekday < 0 || weekday > 6) {
+      rechazados.push({ item: i, motivo: 'weekday inválido (0=domingo … 6=sábado).' });
+      return;
+    }
+    if (
+      !Number.isInteger(startMin) || !Number.isInteger(endMin) ||
+      startMin < 0 || startMin >= 1440 || endMin < 0 || endMin > 1440
+    ) {
+      rechazados.push({ item: i, motivo: 'startMin/endMin deben ser enteros entre 0 y 1440.' });
+      return;
+    }
+    if (endMin === 0 && startMin > 0) endMin = 1440;
+    if (endMin === startMin) {
+      rechazados.push({ item: i, motivo: 'Tramo vacío (startMin = endMin).' });
+      return;
+    }
+    if (endMin > startMin) {
+      poner(weekday, startMin, endMin);
+      return;
+    }
+    partidos++;
+    poner(weekday, startMin, 1440);
+    poner((weekday + 1) % 7, 0, endMin);
+  });
+  return { filas, rechazados, partidos };
 }
 
 // Estilo/plantilla del menú: los 8 nombres del onboarding → enum MenuLayout de
@@ -752,22 +833,14 @@ export class OnboardingSyncService {
     if (!Array.isArray(items)) {
       throw new BadRequestException('Se espera un arreglo de horarios.');
     }
-    const rows = items.map((h: any, i: number) => {
-      const weekday = Math.floor(Number(h?.weekday));
-      const startMin = Math.floor(Number(h?.startMin));
-      const endMin = Math.floor(Number(h?.endMin));
-      if (!(weekday >= 0 && weekday <= 6)) {
-        throw new BadRequestException(
-          `weekday inválido en item ${i} (0=domingo … 6=sábado).`,
-        );
-      }
-      if (!(startMin >= 0 && startMin < 1440 && endMin > startMin && endMin <= 1440)) {
-        throw new BadRequestException(
-          `Rango inválido en item ${i} (minutos 0–1440, end>start).`,
-        );
-      }
-      return { tenantId, weekday, startMin, endMin };
-    });
+    const { filas, rechazados, partidos } = filasDeHorario(items);
+    // Llegó horario y NADA sirvió: no se borra el que había. Borrarlo dejaría
+    // al negocio «cerrado» toda la semana por un envío malo, que es justo lo
+    // que pasaba antes. El arreglo vacío sí sigue significando «sin horario».
+    if (items.length > 0 && filas.length === 0) {
+      return { ok: false, count: 0, partidos: 0, rechazados };
+    }
+    const rows = filas.map((f) => ({ tenantId, ...f }));
     await this.prisma.$transaction([
       this.prisma.serviceAvailability.deleteMany({
         where: { tenantId, providerId: null },
@@ -776,7 +849,7 @@ export class OnboardingSyncService {
         ? [this.prisma.serviceAvailability.createMany({ data: rows })]
         : []),
     ]);
-    return { ok: true, count: rows.length };
+    return { ok: true, count: rows.length, partidos, rechazados };
   }
 
   // ── 8. Módulos / funcionalidades ──────────────────────────────────────

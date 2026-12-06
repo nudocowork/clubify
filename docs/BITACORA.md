@@ -8,6 +8,18 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-05 (213) — Sync del Onboarding: estilo de franja y horario fila a fila
+
+**Commiteado y empujado, SIN desplegar.** Sin migración. Lo pidió el equipo del Onboarding.
+
+- **`stripStyle` en tarjetas de sellos:** el Onboarding ya mandaba el estilo (`{ estilo: "TAZA" }`, `null` = clásico) y `datosDeTarjetaDeSellos` (lista blanca) lo tiraba. Ahora se valida con `validarEstiloDeTarjeta`, igual que `cards.service.ts`. Diferencia con el panel: si es inválido **se ignora con un warn** en vez de dar 400, porque del otro lado no hay nadie que corrija y se perdería el resto de la tarjeta.
+- **`PUT /sync/hours` fila a fila** (`filasDeHorario`): un tramo malo tumbaba el PUT entero y el negocio se quedaba sin horario (13 de 63, casi todos bares que cierran pasada la medianoche). Ahora se guardan los válidos y la respuesta trae `rechazados: [{ item, motivo }]` y `partidos`.
+  - Cruce de medianoche (`endMin < startMin`): se parte en dos, con la madrugada en el día siguiente (sábado → domingo). Si el Onboarding ya lo manda partido da lo mismo: los duplicados exactos se funden.
+  - `endMin: 0` = hasta medianoche (1440).
+  - Si llegan filas y **ninguna** sirve, NO se borra el horario que había (`ok: false`). `[]` sigue significando «sin horario».
+- `docs/SYNC-API.md` actualizado. Tests: `onboarding-sync/horario-y-estilo-sync.spec.ts` (12).
+- **Pendiente:** desplegar backend (`node scripts/desplegar.cjs backend`). El frontend no cambia.
+
 ## 2026-12-05 (212) — Citas, Fase 2: el pase de la cita se convierte en tarjeta de sellos
 
 **Commiteado y empujado, SIN desplegar. Migración YA aplicada en prod** (tablas `PaseEnEspera` y `PaseEnEsperaDispositivo`, verificadas columna por columna y leídas con Prisma).

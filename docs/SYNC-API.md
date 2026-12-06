@@ -104,6 +104,8 @@ Arreglo de tarjetas. Upsert **por nombre**, no borra las que no vengan.
 | `stampIcon` | |
 | `primaryColor`, `secondaryColor` | Hex validado. |
 | `stampBgImageUrl` | Fondo de la tarjeta (`photo_card_android`). Ponerlo activa el modo imagen. |
+| `freeRewards` | Premios intermedios. `[]` los borra; ausente no los toca. |
+| `stripStyle` | Estilo de la franja, p. ej. `{ "estilo": "TAZA" }`. `null` = clásico; ausente = no tocar. Misma validación que el panel; si es inválido **se ignora** (la tarjeta se guarda con el estilo que ya tenía) en vez de dar 400. |
 
 > El singular pisa siempre la primera tarjeta: mandar la segunda borraba la
 > primera. Con varias tarjetas, usar el plural.
@@ -115,6 +117,23 @@ Minutos desde medianoche.
 
 **Reemplaza el set completo.** Un día sin filas = cerrado. Por eso no se manda
 si el cliente no tocó nada: un PUT vacío le borraba el horario que ya tenía.
+
+**Validación fila a fila** (desde 2026-12-05). Un tramo malo ya no tumba el PUT:
+se guardan los válidos y la respuesta trae cuáles fallaron.
+
+```json
+{ "ok": true, "count": 12, "partidos": 2,
+  "rechazados": [{ "item": 4, "motivo": "weekday inválido (0=domingo … 6=sábado)." }] }
+```
+
+- **Cruza medianoche** (`endMin < startMin`, p. ej. viernes 1320 → 120): se
+  acepta y se parte en dos, el viernes 1320–1440 y el sábado 0–120. El sábado
+  sigue en domingo. Mandarlo ya partido también vale y da lo mismo: los
+  duplicados exactos se funden.
+- `endMin: 0` con `startMin > 0` = hasta medianoche (se guarda 1440).
+- `startMin = endMin` = tramo vacío → rechazado.
+- **Si llegan filas y ninguna sirve**, no se toca el horario que había y
+  responde `ok: false`. El arreglo vacío `[]` sigue significando «sin horario».
 
 ## `PATCH /sync/modules` — funcionalidades
 
