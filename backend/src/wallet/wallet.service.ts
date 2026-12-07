@@ -40,7 +40,7 @@ import { esCuponUsado } from './cupon-usado';
 import { configDesdeTarjeta, dibujarFranja, type ConfigFranja, type Nivel } from './estilos-de-franja';
 import { estiloQueSeDibuja } from './estilo-de-tarjeta';
 import { nivelMostrado } from './nivel-mostrado';
-import { cargarPaseEnEspera, PROTOCOLO_CITA } from './pase-en-espera';
+import { cargarPaseEnEspera, PROTOCOLO_CITA, proximaCitaDeLaTarjeta } from './pase-en-espera';
 import { brandAppUrl } from '../email/brand-email-creds.util';
 
 /**
@@ -214,6 +214,9 @@ export class WalletService implements OnModuleDestroy {
     const lastMsgValue = latestNotif
       ? `${latestNotif.title}\n${latestNotif.body}`.trim().slice(0, 200)
       : L.no_messages;
+    // La cita pendiente sale en la tarjeta (ver `proximaCitaDeLaTarjeta`). Un
+    // fallo aquí no puede dejar al cliente sin su tarjeta: sin cita, y ya.
+    const proximaCita = await proximaCitaDeLaTarjeta(this.prisma, pass).catch(() => null);
 
     // Wallet V3 — "Próximo Premio" dinámico (si la marca lo permite). Reemplaza
     // la recompensa estática por el siguiente hito según los sellos actuales.
@@ -407,6 +410,12 @@ export class WalletService implements OnModuleDestroy {
         primaryFields: [],
         secondaryFields: [
           { key: 'reward', label: rewardFieldLabel, value: rewardFieldValue },
+          // Sin `changeMessage`: el aviso de la cita ya lo da la notificación
+          // de confirmación (campo `lastMessage`); con los dos, el iPhone
+          // enseñaba dos banners por la misma cita.
+          ...(proximaCita
+            ? [{ key: 'cita', label: 'PRÓXIMA CITA', value: proximaCita.cuando }]
+            : []),
         ],
         auxiliaryFields: [
           // `info` va junto a la alianza y al cupón: los tres son pases sin
@@ -423,6 +432,15 @@ export class WalletService implements OnModuleDestroy {
           { key: 'member', label: L.customer, value: pass.customer.fullName },
         ],
         backFields: [
+          ...(proximaCita
+            ? [
+                {
+                  key: 'citaDetalle',
+                  label: 'Tu próxima cita',
+                  value: `${proximaCita.cuando}\n${proximaCita.detalle}`,
+                },
+              ]
+            : []),
           {
             // Mensaje del último push de marketing — al cambiar muestra
             // banner en lockscreen automático.

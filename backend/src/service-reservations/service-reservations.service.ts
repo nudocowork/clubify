@@ -940,7 +940,14 @@ export class ServiceReservationsService {
       where: { tenantId: appt.tenantId, customerId: appt.customerId, activadoEn: null },
       select: { id: true, appointmentId: true },
     });
-    if (!pase) return;
+    if (!pase) {
+      // Quien ya tiene tarjeta ve la cita EN su tarjeta. Al crear o reagendar
+      // la refresca la notificación de confirmación (`avisarAlCliente`); al
+      // cancelar o cambiar de estado no hay notificación, así que se refresca
+      // aquí, en silencio, para que la cita desaparezca de la tarjeta.
+      if (!apuntarAqui) await this.refrescarTarjetasConCita(appt.tenantId, appt.customerId);
+      return;
+    }
     if (!apuntarAqui && pase.appointmentId !== appt.id) return;
     // El update toca `updatedAt`: sin eso el iPhone recibe un 304 y se queda
     // con la cita vieja.
@@ -949,6 +956,29 @@ export class ServiceReservationsService {
       data: { appointmentId: appt.id },
     });
     await this.wallet.avisarPaseEnEspera(pase.id);
+  }
+
+  /**
+   * Vuelve a pintar las tarjetas del cliente sin notificarle: la «Próxima cita»
+   * del frente sale de la base al generar el pase. `lastActivityAt` es la fecha
+   * con la que el iPhone decide si hay versión nueva; sin tocarla recibe un 304
+   * y se queda enseñando la cita vieja.
+   */
+  private async refrescarTarjetasConCita(tenantId: string, customerId: string) {
+    const pases = await this.prisma.pass.findMany({
+      where: { tenantId, customerId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (!pases.length) return;
+    await this.prisma.pass.updateMany({
+      where: { id: { in: pases.map((p) => p.id) } },
+      data: { lastActivityAt: new Date() },
+    });
+    for (const p of pases) {
+      await this.wallet.pushPassUpdate(p.id, { silent: true }).catch((e) =>
+        this.logger.warn(`Refrescar tarjeta ${p.id} tras la cita: ${e?.message ?? e}`),
+      );
+    }
   }
 
   /**
@@ -980,10 +1010,15 @@ export class ServiceReservationsService {
     });
     if (!cita) return null;
     // Condicional: si otro escaneo ya la completó, no se repite nada.
-    await this.prisma.appointment.updateMany({
+    const r = await this.prisma.appointment.updateMany({
       where: { id: cita.id, status: { in: ['confirmed', 'pending'] } },
       data: { status: 'completed' },
     });
+    // La cita ya se cumplió: que deje de salir en la tarjeta aunque el cajero
+    // no selle. No se espera: el escáner no puede tardar por esto.
+    if (r.count > 0) {
+      void this.refrescarTarjetasConCita(tenantId, customerId).catch(() => null);
+    }
     return { id: cita.id, servicio: cita.service?.name ?? null, startAt: cita.startAt };
   }
 

@@ -8,6 +8,19 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-07 (214) — Citas: quien ya tiene tarjeta ve su próxima cita EN la tarjeta
+
+**Commiteado y empujado, SIN desplegar.** Sin migración. Solo backend.
+
+- **Qué pasó:** Samuel (NUDO SESSION) agendó con un cliente que ya tenía tarjeta. Le llegó la notificación de confirmación, pero en la tarjeta no veía la cita: la tarjeta de sellos no la pintaba y el aviso quedaba solo en «Último mensaje», en el reverso.
+- **Ahora:** las tarjetas que acumulan (sellos, visitas, híbridas; no club, alianza, cupón ni informativa) de un negocio con citas encendidas enseñan la cita pendiente más próxima. En Apple va en el frente como «PRÓXIMA CITA · lun, 7 dic · 11:15 a. m.» y en el reverso con servicio y profesional; en Google es el primer módulo de texto. Helper `proximaCitaDeLaTarjeta` en `wallet/pase-en-espera.ts`.
+- **No se crea un segundo pase** para quien ya tiene tarjeta: tendría dos pases del mismo negocio en el wallet, y al escanear habría que adivinar cuál es la tarjeta. Al escanear la tarjeta, `marcarLlegada` deja la cita completada y el cajero sella como siempre.
+- **Cuándo se refresca:** al crear o reagendar, lo hace la notificación de confirmación, que ya existía. Al cancelar, al cambiar de estado o al completar la cita en el escáner, `refrescarTarjetasConCita` toca `lastActivityAt` y hace un push silencioso.
+- **Límite:** si la cita vence sin que nadie haga nada, sigue en la tarjeta hasta la próxima actualización (sello, aviso, etc.).
+- **Visto de paso:** el sello automático al escanear un pase de cita falla si la tarjeta exige el monto de compra y el cajero no es super admin. El escáner ya avisa «súmalo con el botón de sellar». No se tocó.
+- Tests: `wallet/proxima-cita-tarjeta.spec.ts` (6).
+- **Pendiente:** desplegar backend. Probar con Samuel: agendar con el cliente que ya tiene tarjeta y mirar el frente de la tarjeta.
+
 ## 2026-12-05 (213) — Sync del Onboarding: estilo de franja y horario fila a fila
 
 **Commiteado y empujado, SIN desplegar.** Sin migración. Lo pidió el equipo del Onboarding.

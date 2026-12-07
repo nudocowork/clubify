@@ -169,6 +169,86 @@ export async function cargarPaseEnEspera(prisma: any, paseId: string) {
   return { pase, card, tenant, customer, cita, estado, textos };
 }
 
+/**
+ * La cita que enseña una tarjeta de sellos que YA existe.
+ *
+ * Quien ya tiene tarjeta no recibe un pase de cita aparte (dos pases del mismo
+ * negocio en el wallet, y al escanear habría que adivinar cuál es la tarjeta):
+ * la cita sale en su propia tarjeta. Pedido de Samuel, NUDO SESSION, 2026-12-07:
+ * agendaba con tarjeta, le llegaba el aviso y en la tarjeta no veía nada.
+ *
+ * Solo en tarjetas que acumulan (no club, alianza, cupón ni informativa) y solo
+ * si el negocio tiene las citas encendidas: el resto de pases no paga consulta.
+ */
+export type ProximaCita = {
+  /** «lun, 7 dic · 11:15 a. m.» — corto, para el frente. */
+  cuando: string;
+  /** «Barba y corte · con Andrés» — para el reverso y Google. */
+  detalle: string;
+};
+
+const TIPOS_CON_CITA = new Set(['STAMPS', 'HYBRID', 'VISITS']);
+
+export async function proximaCitaDeLaTarjeta(
+  prisma: any,
+  pass: {
+    tenantId: string;
+    customerId: string | null;
+    card: { type: string; clubPlanId?: string | null; convenioId?: string | null };
+    tenant?: { serviceReservationsEnabled?: boolean | null; timezone?: string | null } | null;
+  },
+  ahora: Date = new Date(),
+): Promise<ProximaCita | null> {
+  if (!pass.customerId || !pass.tenant?.serviceReservationsEnabled) return null;
+  if (!TIPOS_CON_CITA.has(pass.card.type) || pass.card.clubPlanId || pass.card.convenioId) {
+    return null;
+  }
+  const cita = await prisma.appointment.findFirst({
+    where: {
+      tenantId: pass.tenantId,
+      customerId: pass.customerId,
+      status: { in: ['confirmed', 'pending'] },
+      startAt: { gte: new Date(ahora.getTime() - GRACIA_MS) },
+    },
+    orderBy: { startAt: 'asc' },
+    include: { service: { select: { name: true } } },
+  });
+  if (!cita || estadoDeLaCita(cita, ahora) !== 'proxima') return null;
+  const profesional = cita.providerId
+    ? await prisma.serviceProvider
+        .findUnique({ where: { id: cita.providerId }, select: { name: true } })
+        .catch(() => null)
+    : null;
+  return textosDeProximaCita({
+    startAt: cita.startAt,
+    timezone: pass.tenant.timezone || 'America/Bogota',
+    servicio: cita.service?.name ?? null,
+    profesional: profesional?.name ?? null,
+  });
+}
+
+export function textosDeProximaCita(d: {
+  startAt: Date;
+  timezone: string;
+  servicio: string | null;
+  profesional: string | null;
+}): ProximaCita {
+  const t = textosDelPaseEnEspera({
+    estado: 'proxima',
+    servicio: d.servicio,
+    profesional: d.profesional,
+    startAt: d.startAt,
+    timezone: d.timezone,
+    nombreTarjeta: '',
+  });
+  return {
+    cuando: [t.fecha, t.hora].filter(Boolean).join(' · '),
+    detalle: [d.servicio, d.profesional ? `con ${d.profesional}` : null]
+      .filter(Boolean)
+      .join(' · ') || 'Tu cita',
+  };
+}
+
 export type PaseEnEsperaCargado = NonNullable<
   Awaited<ReturnType<typeof cargarPaseEnEspera>>
 >;

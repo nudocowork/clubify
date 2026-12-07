@@ -16,6 +16,7 @@ import { nivelMostrado } from './nivel-mostrado';
 import {
   cargarPaseEnEspera,
   PROTOCOLO_CITA,
+  proximaCitaDeLaTarjeta,
   type PaseEnEsperaCargado,
 } from './pase-en-espera';
 import { brandAppUrl } from '../email/brand-email-creds.util';
@@ -88,6 +89,11 @@ export class GoogleWalletService {
    * Solo consulta cuando la tarjeta es de un convenio: los pases normales no
    * pagan nada.
    */
+  /** La cita pendiente, por lo mismo que la alianza: `buildObject` es síncrono. */
+  private async adjuntarProximaCita(pass: any) {
+    pass.proximaCita = await proximaCitaDeLaTarjeta(this.prisma, pass).catch(() => null);
+  }
+
   private async adjuntarAlianza(pass: any) {
     if (!pass.card?.convenioId) return;
     pass.alianza = await alianzaDelPase(
@@ -278,6 +284,17 @@ export class GoogleWalletService {
     // RECOMPENSA y CLIENTE arriba para que aparezcan prominentes (Google
     // Wallet renderiza los textModulesData en orden bajo el header).
     const textModules: Array<{ id: string; header: string; body: string }> = [];
+    // La cita pendiente va PRIMERO: es lo que el cliente busca al abrir la
+    // tarjeta después de agendar. Sin cita, el módulo no sale (y en un PATCH
+    // la lista entera se reemplaza, así que al pasar la cita desaparece).
+    const cita = pass.proximaCita as { cuando: string; detalle: string } | null | undefined;
+    if (cita) {
+      textModules.push({
+        id: 'cita',
+        header: 'PRÓXIMA CITA',
+        body: `${cita.cuando}\n${cita.detalle}`,
+      });
+    }
     // Wallet V3 — "Próximo Premio" dinámico (si la marca lo permite).
     const wa = resolveWalletAdvanced(pass.tenant?.whiteLabel?.walletAdvanced);
     const isProgress =
@@ -859,6 +876,7 @@ export class GoogleWalletService {
     if (!pass) throw new NotFoundException('Pass');
     await this.adjuntarAlianza(pass);
     await this.adjuntarClub(pass);
+    await this.adjuntarProximaCita(pass);
 
     const sa = this.loadServiceAccount();
     const ids = this.buildIds(pass);
@@ -1255,6 +1273,7 @@ export class GoogleWalletService {
       return { ok: false, status: 'not_saved_to_google_wallet' };
     await this.adjuntarAlianza(pass);
     await this.adjuntarClub(pass);
+    await this.adjuntarProximaCita(pass);
 
     const sa = this.loadServiceAccount();
     const ids = this.buildIds(pass);
