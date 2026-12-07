@@ -15,7 +15,7 @@ export const SECCIONES_ADMIN: ReadonlySet<string> = new Set([
   'academia', 'accounting', 'affiliate-registration', 'ai-knowledge',
   'biblioteca-infolinks',
   'audit', 'automatizaciones', 'branding', 'business-categories',
-  'business-groups', 'commissions', 'contabilidad', 'creditos', 'industries',
+  'business-groups', 'commissions', 'contabilidad', 'creditos', 'facturacion', 'industries',
   'infolinks', 'integrations', 'lab', 'maintenance', 'map', 'marcas-blancas',
   'mensajes', 'metricas', 'pagos', 'pagos-manuales', 'payouts', 'pending-payments',
   'rankings', 'referrals', 'reports', 'reviews', 'sales-leaderboard',
