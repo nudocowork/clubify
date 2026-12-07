@@ -8,6 +8,29 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-07 (220) — Admin → Facturación: el POS de Jhon dentro de Clubify, encendido por negocio
+
+**Commiteado y empujado, SIN desplegar.** Hay migración, y va ANTES del backend.
+
+Jhon subió `feat/pos` (prototipo visual en `pos-prototipo/`, HTML/JS sin backend) y `nudocowork` lo fusionó en `main` (PR #324, `ee936aba`). Solo agrega esa carpeta: no cambia nada existente. Respaldo previo: etiqueta `respaldo-antes-pos-2026-12-07` (ver 219).
+
+**Qué hay ahora** (pedido de Javier: sección «Facturación» debajo de Sistema):
+- Menú del admin de Clubify → **Facturación → Clubify POS** (`/admin/facturacion`). No aparece para marcas blancas ni para Marketing.
+- Pestaña **Prototipo:** el de Jhon embebido, con selector de rol (gerente/admin/mesero). `scripts/desplegar.cjs frontend` copia `pos-prototipo/` a `frontend/public/pos-prototipo` en cada despliegue, así lo que Jhon vaya subiendo sale solo. En local hay que copiarlo a mano (está en `.gitignore`).
+- Pestaña **Negocios:** buscar negocio → Encender/Apagar, y «Sello desde» (Escáner/POS).
+
+**Diferencia con la 218:** el interruptor NO va en columnas de `Tenant`, va en una tabla aparte, `PosNegocio` (`tenantId` PK, `activo`, `selloDesde`). Prisma pide todas las columnas de `Tenant`; una columna sin migrar tumbaría todo Clubify (como `Card.stripStyle` el 2026-11-26). Con la tabla aparte, si se despliega sin migrar, solo falla esta pantalla.
+
+**Nada lee el interruptor todavía:** el escáner suma igual para todos. Cuando el POS registre ventas, la regla sigue siendo la de la 217/218: solo cambia si `activo && selloDesde === 'pos'`.
+
+- Backend: `src/pos/` (`PosService`, `PosAdminController` en `admin/facturacion/*` con `SoloPlataformaGuard`).
+- Ojo: el prototipo queda servido en `/pos-prototipo/` sin login (es estático). Solo trae datos de ejemplo.
+
+**Para desplegar, en este orden:**
+1. `railway run --service backend --environment production --project ba90d94d-7e6d-4056-85ad-0e3f24e8d43a node scripts/apply-pos-migration.cjs` (desde `backend/`; idempotente).
+2. `node scripts/desplegar.cjs backend`: lleva también 213-216, que siguen pendientes.
+3. `node scripts/desplegar.cjs frontend`.
+
 ## 2026-12-07 (219) — Corrige la 218: Jhon solo ENTREGA el POS; integrar y desplegar lo hacemos nosotros
 
 **Solo decisión, sin código.**
