@@ -8,6 +8,25 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-07 (216) — Agenda: las horas se adaptan a la duración del servicio
+
+**Commiteado y empujado, SIN desplegar.** Sin migración. Solo backend.
+
+Pedido (captura de Nudo Session): al reservar con un profesional, los horarios deberían adaptarse al servicio.
+
+**Lo que ya funcionaba (verificado en producción):** José atiende 9:00-18:00. «Barba y corte» (70 min) terminaba en 16:45 (16:45 + 70 = 17:55). Las citas tomadas ya bloqueaban sus minutos: hoy la página arranca a las 12:30 porque las de Samuel llegan hasta las 12:25. La captura muestra 16:45, no 18:45.
+
+**Lo que no:** la rejilla era fija, una hora cada 15 min para cualquier servicio. Barba (70 min) y Masaje (30 min) enseñaban las mismas horas, y quedaban huecos sueltos que nadie podía usar.
+
+**Ahora** (`service-reservations/horas-de-inicio.ts`):
+- Las horas se encadenan con la duración del servicio desde que abre la franja. Barba: 9:00, 10:10, 11:20… Masaje: 9:00, 9:30…
+- Si una hora choca con una cita tomada, la cadena sigue justo cuando esa cita termina (redondeado a 5 min).
+- Hoy, con la franja ya empezada, arranca en el siguiente cuarto de hora.
+- Mismo motor para la página pública, el panel y el reagendado: la reserva se sigue validando contra esta lista.
+
+- Tests: `horas-de-inicio.spec.ts` (6).
+- **Pendiente:** desplegar backend (va junto con 213-215).
+
 ## 2026-12-07 (215) — Bienvenidas que «se activan pero no llegan»
 
 **Commiteado y empujado, SIN desplegar.** Sin migración. Solo backend.

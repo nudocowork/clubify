@@ -26,6 +26,7 @@ import {
   BRAND_GROW_SELECT,
 } from '../integrations/brand-sms-creds.util';
 import { randomBytes } from 'crypto';
+import { horasDeInicio } from './horas-de-inicio';
 
 const APPT_STATUSES = [
   'pending',
@@ -105,12 +106,6 @@ function dateStrInTz(d: Date, timezone: string): string {
   }).formatToParts(d);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
   return `${get('year')}-${get('month')}-${get('day')}`;
-}
-
-function minutesToLabel(m: number): string {
-  const h = Math.floor(m / 60);
-  const mi = m % 60;
-  return `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`;
 }
 
 function isValidDateStr(s: string): boolean {
@@ -573,22 +568,31 @@ export class ServiceReservationsService {
       select: { startAt: true, endAt: true },
     });
 
-    const dur = service.durationMin;
-    const interval = 15;
-    const now = Date.now();
-    const slots: { startAt: string; label: string }[] = [];
-    for (const w of windows) {
-      for (let m = w.startMin; m + dur <= w.endMin; m += interval) {
-        const start = localMinutesToUtc(dateStr, m, tz);
-        const end = new Date(start.getTime() + dur * 60000);
-        if (start.getTime() <= now) continue;
-        const overlaps = appts.some(
-          (a) => start < a.endAt && end > a.startAt,
-        );
-        if (overlaps) continue;
-        slots.push({ startAt: start.toISOString(), label: minutesToLabel(m) });
-      }
-    }
+    // Las horas se encadenan con la duración del servicio y se reanudan al
+    // terminar cada cita tomada (ver horas-de-inicio.ts). Antes era una
+    // rejilla fija de 15 min para cualquier servicio.
+    const inicios = horasDeInicio({
+      franjas: windows.map((w) => ({
+        inicio: localMinutesToUtc(dateStr, w.startMin, tz).getTime(),
+        fin: localMinutesToUtc(dateStr, w.endMin, tz).getTime(),
+      })),
+      duracionMin: service.durationMin,
+      ocupadas: appts.map((a) => ({
+        inicio: a.startAt.getTime(),
+        fin: a.endAt.getTime(),
+      })),
+      ahora: Date.now(),
+    });
+    const etiqueta = new Intl.DateTimeFormat('en-GB', {
+      timeZone: tz,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    const slots = inicios.map((ms) => ({
+      startAt: new Date(ms).toISOString(),
+      label: etiqueta.format(new Date(ms)),
+    }));
     return { slots };
   }
 
