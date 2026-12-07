@@ -8,6 +8,26 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-07 (218) — POS: entra a producción APAGADO y se enciende por negocio
+
+**Solo decisión, sin código.** Complementa la 217. Para Jhon.
+
+**Qué quiere Javier:** ver el POS dentro de Clubify, asignarlo a un negocio para probarlo, y que Jhon lo siga mejorando, sin tocar lo que ya funciona.
+
+**Cómo: mismo patrón que la Tarjeta de Club** (`Tenant.clubEnabled`):
+- Campo `Tenant.posEnabled` (Boolean, por defecto `false`), añadido con script SQL aditivo `IF NOT EXISTS`.
+- Campo `Tenant.selloDesde` (`'scanner'` | `'pos'`, por defecto `'scanner'`).
+- El interruptor se enciende desde la ficha del negocio en el superadmin (`admin/tenants/[id]`), igual que «Tarjeta de Club».
+- **Candado en el backend, no solo en el menú.** Con `posEnabled=false`, toda ruta del POS responde 404, como `ModuloVentasGuard`. Esconder el ítem del menú (`AppShell.tsx`) no basta.
+- **El escáner solo cambia si `posEnabled && selloDesde === 'pos'`.** Con cualquier otro valor, el código del escáner sigue exactamente igual que hoy.
+- Ningún `@Cron` del POS corre para negocios con el interruptor apagado.
+
+**Para seguir iterando sin romper nada:**
+- No mantener una rama larga. Hacer pull requests pequeños a `main`, cada uno con `tsc` y tests en verde.
+- Como todo queda detrás del interruptor, cada cambio puede desplegarse sin que lo vea ningún negocio real.
+- Negocio de prueba sugerido: Nudo Session (`demo-clubify`).
+- Cuidado: el POS corre en el mismo backend que todo lo demás. Un error al arrancar el módulo tumba todo Clubify, no solo el POS. Probar en local antes de desplegar.
+
 ## 2026-12-07 (217) — Decisión: cómo se unifica el POS con los sellos
 
 **Solo decisión, sin código.** Para Jhon antes de fusionar su POS.
