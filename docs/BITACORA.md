@@ -8,6 +8,20 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-07 (219) — Corrige la 218: Jhon solo ENTREGA el POS; integrar y desplegar lo hacemos nosotros
+
+**Solo decisión, sin código.**
+
+Jhon era el dueño anterior y su copia del repo está muy atrás: sus últimos commits en GitHub son del 2026-09-04/05. Si empuja a `main`, despliega o toca la base desde su máquina, **puede devolver producción a septiembre**.
+
+**Regla:**
+- Jhon **solo** sube su código del POS a una rama nueva (`feat/pos`), tal como está, sin traer `main` ni resolver conflictos.
+- Nada de push a `main`, `--force`, `railway`, `vercel`, `prisma db push`/`migrate`, ni scripts que escriban en la base.
+- La fusión con `main`, el interruptor por negocio (218) y el despliegue los hace esta máquina.
+- Donde la 218 dice «pull requests pequeños a `main`»: los abrimos nosotros con lo que Jhon vaya subiendo a `feat/pos`.
+
+**Candado recomendado:** protección de rama en `main` (lo activa la cuenta administradora `nudocowork`), para que nadie pueda empujar directo a `main`.
+
 ## 2026-12-07 (218) — POS: entra a producción APAGADO y se enciende por negocio
 
 **Solo decisión, sin código.** Complementa la 217. Para Jhon.
