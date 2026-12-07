@@ -8,6 +8,12 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-07 (221) — Arreglo: Facturación abría en blanco
+
+**Commiteado y empujado, falta desplegar el FRONTEND** (backend y migración de la 220 ya están en producción, `9f1323d`).
+
+`/admin/facturacion` salía en blanco porque `facturacion` no estaba en `SECCIONES_ADMIN` (`frontend/src/lib/secciones-admin.ts`), así que el panel la leía como «la marca blanca llamada facturacion». Es la misma trampa de «Marcas blancas» (2026-10-06): **toda carpeta nueva en `src/app/admin` va en esa lista.** También se bloquea para MARKETING en `AppShell.tsx`.
+
 ## 2026-12-07 (220) — Admin → Facturación: el POS de Jhon dentro de Clubify, encendido por negocio
 
 **Commiteado y empujado, SIN desplegar.** Hay migración, y va ANTES del backend.
