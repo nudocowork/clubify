@@ -343,6 +343,18 @@ if (OBJETIVO === 'backend') {
   }
   fs.cpSync(enlaceOrigen, enlaceDestino, { recursive: true });
 
+  // El prototipo del POS de Jhon vive en `pos-prototipo/`, en la raíz, y
+  // Vercel solo sube `frontend/`. Se copia a `public/` para que Admin →
+  // Facturación lo enseñe: así cada cambio que Jhon sube sale en el siguiente
+  // despliegue sin duplicar la carpeta en git. Si no está, la pantalla lo dice.
+  const posOrigen = path.join(COPIA, 'pos-prototipo');
+  if (fs.existsSync(posOrigen)) {
+    fs.cpSync(posOrigen, path.join(COPIA, 'frontend', 'public', 'pos-prototipo'), {
+      recursive: true,
+    });
+    console.log('  Prototipo del POS copiado a public/pos-prototipo.\n');
+  }
+
   // ── Sesión de Vercel aislada ─────────────────────────────────────────────
   //
   // En esta máquina conviven DOS cuentas de Vercel (montiieljaviier y

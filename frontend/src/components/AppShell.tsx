@@ -953,6 +953,15 @@ export default function AppShell({
               ],
             },
             {
+              // Clubify Facturación (POS de Jhon), en pruebas: ver el
+              // prototipo y encenderlo por negocio. Producto de la plataforma,
+              // no de las marcas — el backend lo cierra con SoloPlataformaGuard.
+              section: tNav('secBilling'),
+              items: [
+                { href: '/admin/facturacion', label: tNav('billingPos'), icon: 'card', clubifyOnly: true, hideForMarketing: true },
+              ],
+            },
+            {
               section: tNav('secCommunity'),
               items: [
                 // Item 13 sprint: review queue + métricas de las propuestas.

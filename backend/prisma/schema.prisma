@@ -8914,3 +8914,16 @@ model CommissionManual {
   @@index([ownerTenantId])
   @@index([incomeRecordId])
 }
+
+/// Clubify Facturación (POS): a qué negocios se les encendió desde Admin →
+/// Facturación. Tabla aparte (no columnas de Tenant) para que desplegar sin
+/// migrar solo rompa esta pantalla. Migración: scripts/apply-pos-migration.cjs.
+model PosNegocio {
+  tenantId    String   @id
+  activo      Boolean  @default(false)
+  /// 'scanner' | 'pos' — de dónde sale el sello. Nada lo lee todavía.
+  selloDesde  String   @default("scanner")
+  activadoPor String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

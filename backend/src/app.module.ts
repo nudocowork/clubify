@@ -83,6 +83,7 @@ import { OnboardingSyncModule } from './onboarding-sync/onboarding-sync.module';
 import { AcademyModule } from './academy/academy.module';
 import { MarketingModule } from './marketing/marketing.module';
 import { VigilanciaModule } from './vigilancia/vigilancia.module';
+import { PosModule } from './pos/pos.module';
 
 @Module({
   imports: [
@@ -179,6 +180,7 @@ import { VigilanciaModule } from './vigilancia/vigilancia.module';
     AcademyModule,
     MarketingModule,
     VigilanciaModule,
+    PosModule,
   ],
   providers: [
     // Sin esto, `ThrottlerModule.forRoot()` y los `@Throttle({...})` por
