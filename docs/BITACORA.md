@@ -8,6 +8,31 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-07 (217) — Decisión: cómo se unifica el POS con los sellos
+
+**Solo decisión, sin código.** Para Jhon antes de fusionar su POS.
+
+**Regla (Javier):**
+- **Negocio sin POS:** todo sigue igual, el sello sale del escáner actual.
+- **Negocio con nuestro POS:** el negocio elige en su configuración de dónde sale el sello:
+  - **Desde el POS:** la venta identifica al cliente y suma con el monto de la venta. El escáner sigue sirviendo para identificar y canjear premios, pero no suma.
+  - **Desde el escáner:** como hoy. La venta del POS queda registrada (facturación), pero no suma.
+
+Que sume una sola de las dos vías es el punto: si sumaran ambas, la misma compra contaría dos veces.
+
+**Cómo encajarlo sin duplicar lógica:**
+- La venta del POS debería registrarse como un pedido (canal «POS») y sumar por `applyLoyaltyForCard` (`orders.service.ts`). Esa ruta ya hace sellos y puntos con `purchaseAmount`, el reverso si se cancela, y alimenta métricas y recompra.
+- El cliente se busca por teléfono o correo con la misma búsqueda que usan las citas, para no crear fichas duplicadas.
+- Cambios de esquema: script SQL aditivo con `IF NOT EXISTS`, corrido antes de desplegar el backend.
+
+**Flujo de la fusión:**
+1. Rama `feat/pos` en `nudocowork/clubify`.
+2. `git merge origin/main` dentro de la rama.
+3. Pull request hacia `main`.
+4. Desplegar con `desplegar.cjs` desde `main`.
+
+Antes de la fusión hay que desplegar los commits 213-216, que siguen pendientes.
+
 ## 2026-12-07 (216) — Agenda: las horas se adaptan a la duración del servicio
 
 **Commiteado y empujado, SIN desplegar.** Sin migración. Solo backend.
