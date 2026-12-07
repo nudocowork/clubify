@@ -22,6 +22,7 @@ import { fechaLocal, horaLocal, restarDias } from './hora-local';
 import {
   BIENVENIDA_CADUCA_MS,
   BIENVENIDA_PENDIENTE,
+  GOOGLE_MARGEN_MS,
   paseListoParaBienvenida,
 } from './bienvenida-en-espera';
 import { FlujosService } from './flujo/flujos.service';
@@ -399,8 +400,18 @@ export class AutomationsService {
         // FIX: antes de Fase C+5, las plantillas con {{customerName}},
         // {{businessName}}, {{cardName}}, {{rewardText}}, etc. se guardaban
         // verbatim — el cliente recibía el push con `{{customerName}}` literal.
-        const title = await this.renderTemplate(action.title, payload);
+        let title = (await this.renderTemplate(action.title, payload))?.trim() ?? '';
         const body = await this.renderTemplate(action.body, payload);
+        // Título vacío (el panel deja guardar la acción así): el push salía sin
+        // cabecera y en el historial del negocio era una fila en blanco que no
+        // se sabía qué era (Sugar Kiss, 2026-12-07). Se firma con el negocio.
+        if (!title) {
+          const t = await this.prisma.tenant.findUnique({
+            where: { id: tenantId },
+            select: { brandName: true, name: true },
+          });
+          title = t?.brandName?.trim() || t?.name || '';
+        }
 
         // CRÍTICO (cumpleaños / inactividad / cerca-recompensa, etc.):
         // el push de una automatización es INDIVIDUAL — debe llegar SOLO
@@ -707,16 +718,36 @@ export class AutomationsService {
   @Cron('* * * * *')
   async entregarBienvenidasEnEspera() {
     const ahora = new Date();
+    // Solo las que YA tienen a quién llegar, filtrado en la base. Antes se
+    // traían las 100 más viejas en espera y se miraba una por una: las de
+    // clientes que nunca instalan (la mayoría de las pendientes) ocupaban esas
+    // 100 plazas, y una bienvenida lista podía quedarse fuera de la tanda hasta
+    // que las viejas caducaran (máximo medido: 30 h de retraso). Además era una
+    // consulta por pendiente cada minuto. La regla de «lista» es la misma que
+    // `paseListoParaBienvenida`, que se sigue aplicando abajo.
+    const listas = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT n.id FROM "Notification" n
+      WHERE n."triggerType" = 'AUTOMATION' AND n."sentAt" IS NULL
+        AND n."createdAt" >= ${new Date(ahora.getTime() - BIENVENIDA_CADUCA_MS)}
+        AND n.stats->>'pendiente' = ${BIENVENIDA_PENDIENTE}
+        AND n."customerId" IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM "Pass" p
+          WHERE p."tenantId" = n."tenantId" AND p."customerId" = n."customerId"
+            AND p.status = 'ACTIVE'
+            AND (
+              EXISTS (SELECT 1 FROM "WalletDevice" d WHERE d."passId" = p.id)
+              OR (p."walletPlatform" = 'GOOGLE'
+                  AND p."walletInstalledAt" <= ${new Date(ahora.getTime() - GOOGLE_MARGEN_MS)})
+            )
+        )
+      ORDER BY n."createdAt" ASC
+      LIMIT 100`;
+    if (!listas.length) return;
     const pendientes = await this.prisma.notification.findMany({
-      where: {
-        triggerType: 'AUTOMATION',
-        sentAt: null,
-        createdAt: { gte: new Date(ahora.getTime() - BIENVENIDA_CADUCA_MS) },
-        stats: { path: ['pendiente'], equals: BIENVENIDA_PENDIENTE },
-      },
+      where: { id: { in: listas.map((x) => x.id) } },
       select: { id: true, tenantId: true, customerId: true, title: true, body: true, stats: true },
       orderBy: { createdAt: 'asc' },
-      take: 100,
     });
     for (const n of pendientes) {
       if (!n.customerId) continue;

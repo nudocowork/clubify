@@ -20,8 +20,16 @@
 /** Marca en `Notification.stats.pendiente` de una bienvenida en espera. */
 export const BIENVENIDA_PENDIENTE = 'bienvenida';
 
-/** Pasado esto sin instalar, la bienvenida ya no se envía (llegaría a destiempo). */
-export const BIENVENIDA_CADUCA_MS = 48 * 60 * 60 * 1000;
+/**
+ * Pasado esto sin instalar, la bienvenida ya no se envía.
+ *
+ * Eran 48 h. Pero la bienvenida sale cuando el cliente INSTALA la tarjeta, que
+ * es justo el momento en que tiene sentido («tu tarjeta está activa»), aunque
+ * se inscribiera días antes. Con 48 h, quien la agregaba al tercer día se
+ * quedaba sin bienvenida (2026-12-07: 180 caducadas en 14 días). Siete días
+ * cubren al que se inscribe en caja y la agrega el fin de semana.
+ */
+export const BIENVENIDA_CADUCA_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Google no avisa cuándo guarda el pase: solo sabemos que el cliente pulsó

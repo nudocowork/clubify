@@ -8,6 +8,28 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-07 (215) — Bienvenidas que «se activan pero no llegan»
+
+**Commiteado y empujado, SIN desplegar.** Sin migración. Solo backend.
+
+**Medido en producción (14 días, solo lectura):** de 919 bienvenidas, 666 entregadas (mediana: 2 min después de instalar la tarjeta; p90: 3 min), 71 todavía esperando y 180 caducadas.
+- 136 de las caducadas: el cliente **nunca agregó la tarjeta** al wallet. No hay a quién empujar.
+- 41: el iPhone descargó el .pkpass pero no se registró (no pulsó «Agregar»). En toda la plataforma: 369 de 431 descargas Apple se registran (86 %). En los logs recientes no hay rechazos de registro.
+- 2: el cliente agregó la tarjeta días después y la bienvenida ya había caducado a las 48 h.
+- Google: los 322 pases guardados tienen objeto.
+
+**Arreglos:**
+- **El cron elige en la base solo las bienvenidas listas** (con iPhone registrado, o Google guardado hace más de 1 min). Antes traía las 100 pendientes más viejas y miraba una por una: las de clientes que nunca instalan ocupaban esas plazas. Retraso máximo medido: 30 h. Además hacía una consulta por pendiente cada minuto. La consulta nueva tarda 4 ms en producción (EXPLAIN ANALYZE).
+- **Caducidad de 48 h → 7 días.** La bienvenida sale cuando el cliente instala la tarjeta, que es justo cuando tiene sentido.
+- **Push de automatización con título vacío → título = nombre del negocio.** Había 43 en 14 días, en 4 negocios (Sugar Kiss, N Coffee…).
+
+**Visto y NO tocado (es configuración de cada negocio):**
+- 8 reglas activas mandan **dos pushes por evento**: 3 de bienvenida (Primor, Extreme House, N Coffee), 3 de cumpleaños y 2 más. En iPhone, dos pushes seguidos muestran solo el último. Extreme House además tiene un flujo «Bienvenido» encima de la regla.
+- Las reglas cuentan como «ejecutada» la bienvenida que queda en espera: el negocio ve que se activa, aunque el cliente no haya instalado la tarjeta.
+
+- Tests: `automations/bienvenida-entrega.spec.ts` (4).
+- **Pendiente:** desplegar backend.
+
 ## 2026-12-07 (214) — Citas: quien ya tiene tarjeta ve su próxima cita EN la tarjeta
 
 **Commiteado y empujado, SIN desplegar.** Sin migración. Solo backend.
