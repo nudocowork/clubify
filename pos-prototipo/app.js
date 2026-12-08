@@ -352,11 +352,11 @@
       const cls = m.estado === 'libre' ? 'libre' : ajena ? 'ajena' : 'ocupada';
       const w = m.mesero && D.meseros[m.mesero];
       const label = m.estado === 'libre' ? 'Libre' : ajena ? `De ${m.mesero}` : `${m.personas} pers`;
-      return `<button class="p-mesa ${m.forma} ${cls} ${m.n === state.mesa ? 'sel' : ''}" data-mesa="${m.n}" style="left:${m.x / 7.2}%;top:${m.y / 4.6}%;width:${m.w / 7.2}%;height:${m.h / 4.6}%" aria-label="Mesa ${m.n}, ${label}">
+      return `<button class="p-mesa v2 ${m.forma} ${cls} ${m.n === state.mesa ? 'sel' : ''}" data-mesa="${m.n}" style="left:${m.x / 7.2}%;top:${m.y / 4.6}%;width:${m.w / 7.2}%;height:${m.h / 4.6}%" aria-label="Mesa ${m.n}, ${label}">
         ${w ? `<span class="p-badge" style="background:${w[1]}" title="${m.mesero}">${w[0]}</span>` : ''}
         ${m.min && !ajena ? `<span class="p-reloj ${semaforo(m.min)}">${ic('clock', 11)}${dur(m.min)}</span>` : ''}
         ${m.cuenta && !ajena ? `<span class="p-cuenta" title="Pidió la cuenta">$</span>` : ''}
-        <b>${m.n}</b><span class="p-lbl">${label}</span>${m.estado === 'ocupada' && !ajena ? `<span class="p-amt num">${cop(falta(m.n))}</span>` : ''}
+        ${window.mesaTop(m, `<b>${m.n}</b><span class="p-lbl">${label}</span>${m.estado === 'ocupada' && !ajena ? `<span class="p-amt num">${cop(falta(m.n))}</span>` : ''}`)}
       </button>`;
     }).join('');
     const muros = (D.muros[state.salon] || []).map(([t, x, y, w, h, k]) => `<div class="p-muro ${k}" style="left:${x / 7.2}%;top:${y / 4.6}%;width:${w / 7.2}%;height:${h / 4.6}%">${k === 'win' ? '' : t}</div>`).join('');

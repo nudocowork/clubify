@@ -134,7 +134,10 @@ Cada pantalla exige un permiso para abrirse; por ejemplo, `ficha-tecnica` exige 
 ### Plano
 
 - Es fijo para todos. Solo el gerente usa "Editar plano": trabaja en borrador y termina con "Confirmar plano".
-- Todas las mesas ocupadas se ven iguales: borde oscuro y fondo blanco. Las libres van punteadas.
+- Las mesas se dibujan vistas desde arriba, con sus sillas:
+  - cuadrada con 2 sillas (izquierda y derecha), redonda con 4 alrededor, rectangular con 6 en los lados largos; el número de sillas sigue los puestos de la mesa;
+  - ocupada: tapa verde oscuro #1F5135 con texto blanco (número, personas y total) y sillas verde claro #CFE5D5 con borde #1F5135 y respaldo más grueso;
+  - libre: la misma figura en verde muy claro (#E6F0E9), punteada, con sillas pálidas.
 - Lo único con color es la pastilla del reloj (semáforo verde/amarillo/rojo). Tiempos de 60 min o más se escriben 1:00, 1:30.
 - Cada mesa muestra el avatar del mesero, el número, las personas y el total.
 - Pendiente de confirmar con Jhon: objetos 3D isométricos (aprobó el estilo, no está integrado).
