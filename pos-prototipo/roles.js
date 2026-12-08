@@ -68,6 +68,10 @@
   const NO_MESERO = { 'ventas.topMeseros': false, 'inv.crear': false, 'inv.entrada': false, 'inv.produccion': false };
   const todo = (v) => Object.fromEntries(PERMISOS.filter((p) => !p[3]).map((p) => [p[1], v]));
   function seed() {
+    const P = window.PERFIL;
+    // Negocio nuevo: el gerente, el administrador y los meseros que se crearon en su alta.
+    const usuarios = P ? [{ id: 'u1', nombre: `${P.gerente.nombre} ${P.gerente.apellidos || ''}`.trim(), correo: P.gerente.correo || '', rol: 'gerente', pin: P.gerente.pin || '', activo: true },
+      ...(P.equipo || []).map((u, i) => ({ id: `u${i + 2}`, nombre: u.nombre, correo: u.correo || '', rol: u.rol, pin: u.pin || '', activo: true }))] : null;
     return {
       sesion: 'u1',
       roles: [
@@ -78,7 +82,7 @@
       // Por defecto todos pueden hacer de todo; el gerente apaga lo que quiera. Eliminar productos
       // (de mesas e inventario) no se delega: es solo del gerente.
       permisos: { admin: todo(true), mesero: { ...todo(true), ...NO_MESERO } },
-      usuarios: [
+      usuarios: usuarios || [
         { id: 'u1', nombre: 'Jhon Arias', correo: 'gerente@nudocoffee.co', rol: 'gerente', pin: '1234', activo: true },
         { id: 'u2', nombre: 'Sofía Mejía', correo: 'sofia@nudocoffee.co', rol: 'admin', pin: '2222', activo: true },
         { id: 'u3', nombre: 'Laura Restrepo', correo: 'laura@nudocoffee.co', rol: 'mesero', pin: '3333', activo: true },

@@ -11,6 +11,12 @@
     pos: { titulo: 'DOCUMENTO EQUIVALENTE ELECTRÓNICO\nTIQUETE DE MÁQUINA REGISTRADORA POS', prefijo: 'NUDP', desde: 1, hasta: 50000, res: '18764052119834', fecha: '15/08/2026', vence: '15/08/2027', codigo: 'CUDE' },
     factura: { titulo: 'FACTURA ELECTRÓNICA DE VENTA', prefijo: 'NUDF', desde: 1, hasta: 5000, res: '18764052119835', fecha: '15/02/2026', vence: '15/02/2027', codigo: 'CUFE' },
   };
+  // Negocio nuevo: sus datos y su resolución salen del alta.
+  const PF = window.PERFIL;
+  if (PF) {
+    Object.assign(N, { nombre: PF.nombre, razon: (PF.razon || PF.nombre).toUpperCase(), nit: PF.nit || '', dir: (PF.dir || '').toUpperCase(), ciudad: PF.ciudad || '', regimen: [] });
+    if (PF.dian && PF.dian.fe) Object.assign(RES.pos, { prefijo: PF.dian.prefijo || '', desde: +PF.dian.desde || 1, hasta: +PF.dian.hasta || 1, res: PF.dian.resol || '', fecha: '', vence: PF.dian.vence || '' });
+  }
   // Clubify se conecta por API a un proveedor tecnológico (opción A); falta elegir cuál.
   const MODALIDAD = { modo: 'PROVEEDOR TECNOLÓGICO', proveedor: 'Proveedor por elegir', software: 'Software Clubify Facturación' };
 
@@ -103,6 +109,7 @@
 
   // d: { tipo:'pos'|'factura', numero, fecha, items:[{q,nombre,precio}], propina, cliente:{nombre, tipoDoc, doc, correo}, medio, forma, mesa, mesero, sellos }
   function documento(d) {
+    if (d.tipo === 'tiquete') return tiquete(d);
     const R = RES[d.tipo], imp = impuestos(d.items), cod = cufe(`${R.prefijo}${d.numero}${imp.total}`);
     const cf = !d.cliente || d.cliente.doc === '222222222222';
     const br = '<div class="tk-br"></div>';
@@ -123,6 +130,22 @@
       ${qr(cod)}
       <div class="tk-center tk-cufe">${R.codigo}: ${cod}</div>${br}
       <div class="tk-center">Modalidad de facturación: ${MODALIDAD.modo}<br>${MODALIDAD.proveedor}<br>NIT: ${N.nit.replace(/[.-]/g, '').slice(0, 9)}<br>${MODALIDAD.software}</div>
+    </div>`;
+  }
+
+  // Tiquete de venta de un negocio que todavía no factura electrónicamente: sin numeración DIAN ni CUFE.
+  function tiquete(d) {
+    const imp = impuestos(d.items), br = '<div class="tk-br"></div>';
+    const linea = (a, b) => `<div class="tk-row tk-sum"><span>${a}</span><span>${b}</span></div>`;
+    return `<div class="tk tk-fe">
+      <div>TIQUETE DE VENTA</div><div># ${d.numero}</div>${br}
+      <div>${N.razon}</div>${N.dir ? `<div>${N.dir}</div>` : ''}${N.nit ? `<div>NIT: ${N.nit}</div>` : ''}${br}
+      <div>Fecha: ${fechaLarga(d.fecha)}</div>${d.mesa ? `<div>Mesa: ${d.mesa}</div>` : ''}${br}
+      ${conSecciones(d.items, (i) => `<div class="tk-item"><span>${cant(i)}</span><span>${esc(i.nombre.toUpperCase())}</span><span>${miles(i.q * i.precio)}</span></div>`)}${br}
+      ${linea(d.propina ? 'Total sin propina:' : 'Total:', miles(imp.total))}
+      ${d.propina ? br + linea('Propina voluntaria:', miles(d.propina)) + br + linea('Total con propina:', miles(imp.total + d.propina)) : ''}${br}
+      <div>Medio de pago: ${esc(d.medio)}</div>${br}
+      <div class="tk-center">Este tiquete no es factura electrónica.</div>
     </div>`;
   }
 

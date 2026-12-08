@@ -171,7 +171,7 @@
   // ======================= FACTURACIÓN: SHELL =======================
   // Orden de secciones tomado del manual de Fudo; los nombres van en el lenguaje de Clubify.
   const NAV = [
-    { s: 'Restaurante', items: [['salon', 'Salón y mesas', 'table', 7]] },
+    { s: 'Restaurante', items: [['salon', 'Salón y mesas', 'table']] },
     { s: 'Ventas', items: [['ventas', 'Ventas', 'receipt'], ['top-meseros', 'Top de meseros', 'star'], ['caja', 'Caja y arqueos', 'cash'], ['movimientos', 'Movimientos de caja', 'layers'], ['facturas', 'Factura electrónica', 'doc'], ['propinas', 'Propinas', 'heart'], ['descuentos', 'Descuentos', 'tag']] },
     { s: 'Productos', items: [['inventario', 'Inventario', 'box'], ['ficha-tecnica', 'Ficha técnica', 'doc']] },
     { s: 'Personas', items: [['clientes', 'Clientes', 'users'], ['ctacte', 'Cuentas corrientes', 'card'], ['proveedores', 'Proveedores', 'truck']] },
@@ -242,10 +242,13 @@
     const grupos = NAV.map((g) => ({ ...g, items: g.items.filter(([id]) => R.puedeVer(id)) })).filter((g) => g.items.length);
     const esOn = (id) => id === page || (id === 'admin' && page.startsWith('adm-'));
     const ICON_SEC = { Restaurante: 'table', Ventas: 'receipt', Productos: 'box', Personas: 'users', Dinero: 'bank', 'Operación': 'gear' };
+    // El número del salón son las mesas ocupadas en este momento.
+    const ocupadas = D.mesas.filter((m) => m.estado === 'ocupada').length;
+    const cuenta = (it) => (it[0] === 'salon' ? ocupadas : it[3] || 0);
     const nav = grupos.map((g) => {
-      const on = g.items.some(([id]) => esOn(id)), total = g.items.reduce((a, it) => a + (it[3] || 0), 0);
+      const on = g.items.some(([id]) => esOn(id)), total = g.items.reduce((a, it) => a + cuenta(it), 0);
       return `<div class="rx-sec"><a class="rx-btn ${on ? 'on' : ''}" href="#/f/${g.items[0][0]}" aria-haspopup="true" ${on ? 'aria-current="true"' : ''}>${total ? `<span class="rx-b">${total}</span>` : ''}${ic(ICON_SEC[g.s] || 'grid', 22)}<span>${g.s}</span></a>
-        <div class="rx-fly" role="menu" aria-label="${g.s}"><h6>${g.s}</h6>${g.items.map(([id, label, icon, count]) => `<a role="menuitem" class="${esOn(id) ? 'on' : ''}" href="#/f/${id}">${ic(icon, 16)}<span>${label}</span>${count ? `<em>${count}</em>` : ''}${id === 'automatizaciones' && !window.AUTO.activo() ? '<em class="warn">No contratado</em>' : ''}</a>`).join('')}</div></div>`;
+        <div class="rx-fly" role="menu" aria-label="${g.s}"><h6>${g.s}</h6>${g.items.map((it) => [...it.slice(0, 3), cuenta(it)]).map(([id, label, icon, count]) => `<a role="menuitem" class="${esOn(id) ? 'on' : ''}" href="#/f/${id}">${ic(icon, 16)}<span>${label}</span>${count ? `<em>${count}</em>` : ''}${id === 'automatizaciones' && !window.AUTO.activo() ? '<em class="warn">No contratado</em>' : ''}</a>`).join('')}</div></div>`;
     }).join('');
     $app.innerHTML = `
       <div class="shell shell-rx">
@@ -287,6 +290,8 @@
   // ---------- Salón ----------
   // amarillo/rojo: límites del semáforo de tiempo en minutos. yo: mesero con sesión abierta.
   const state = { enMesa: false, cat: 'Café', busca: '', salon: 'principal', mesa: 4, amarillo: 30, rojo: 60, vista: 'todas', yo: 'Laura', cajon: false, tip: 10, fe: true, canje: true, metodo: 'Efectivo' };
+  // Negocio nuevo: arranca en su primer salón, su primera mesa y su primer medio de pago.
+  if (window.PERFIL) Object.assign(state, { salon: (D.salones[0] || {}).id, mesa: (D.mesas[0] || {}).n, cat: (D.carta[0] || [''])[0], tip: D.propinaSugerida, metodo: D.medios[0] });
 
   // ---------- Pedidos, montos y registro de ventas ----------
   // Cada mesa tiene su pedido en D.pedidos. Todos los montos se calculan de ahí; nada es fijo.
@@ -470,7 +475,6 @@
           <span><i class="lg-oc"></i>Ocupada</span><span><i class="lg-li"></i>Libre</span>${yoU.rol === 'mesero' ? '<span><i class="lg-aj"></i>De otro mesero</span>' : ''}
           <span class="lg-sep" aria-hidden="true"></span>
           <span title="Reloj: semáforo de tiempo"><em class="lg-dot verde"></em>&lt; ${dur(state.amarillo)}</span><span><em class="lg-dot amarillo"></em>${dur(state.amarillo)}</span><span><em class="lg-dot rojo"></em>${dur(state.rojo)}</span>
-          <label class="lg-thr" title="Límites del semáforo">${ic('clock', 13)}<select data-thr="amarillo" aria-label="Amarillo desde">${[20, 30, 40, 45].map((v) => `<option ${v === state.amarillo ? 'selected' : ''} value="${v}">${dur(v)}</option>`).join('')}</select><select data-thr="rojo" aria-label="Rojo desde">${[45, 60, 75, 90].map((v) => `<option ${v === state.rojo ? 'selected' : ''} value="${v}">${dur(v)}</option>`).join('')}</select></label>
         </div>`}
       </div>
         ${enMesa ? carta() : `<section class="floor p-floor-wrap">
@@ -740,9 +744,9 @@
     const feDatos = c ? { tipoDoc: c.tipoDoc || 'CC', doc: c.doc || '', correo: c.correo || '' } : {};
     let recordar = true;
     // Como Fudo: la propina y el pago se registran por medio de pago. Propina sugerida 10% sobre productos.
-    const MEDIOS = ['Efectivo', 'Tarjeta', 'Nequi', 'Daviplata', 'Transferencia'];
+    const MEDIOS = D.medios || ['Efectivo', 'Tarjeta', 'Nequi', 'Daviplata', 'Transferencia'];
     const sugerida = (pct) => Math.round((subP * pct) / 100);
-    let propinas = sugerida(state.tip) > 0 ? [{ medio: 'Efectivo', monto: sugerida(state.tip) }] : [];
+    let propinas = sugerida(state.tip) > 0 ? [{ medio: MEDIOS[0], monto: sugerida(state.tip) }] : [];
     let pagos = null, pagoManual = false, cierreParcial = false;
     const tipTot = () => propinas.reduce((a, x) => a + (+x.monto || 0), 0);
     const totalC = () => sub + tipTot();
@@ -755,7 +759,9 @@
       const tip = tipTot(), total = totalC();
       const pagado = pagos.reduce((a, x) => a + (+x.monto || 0), 0), dif = pagado - total;
       const pct = subP > 0 ? Math.round((tip / subP) * 1000) / 10 : 0;
-      const fe = state.fe && !!c, faltanDatos = fe && (!c.doc || !c.correo);
+      // Negocio que todavía no factura electrónicamente: vende con tiquete normal, sin documentos DIAN.
+      const sinFE = !!window.PERFIL && !(window.PERFIL.dian || {}).fe;
+      const fe = !sinFE && state.fe && !!c, faltanDatos = fe && (!c.doc || !c.correo);
       $modal.innerHTML = `
         <div class="overlay" id="ov">
           <div class="modal fp" role="dialog" aria-modal="true" aria-labelledby="pay-title">
@@ -773,7 +779,7 @@
                 <div class="fp-rows">${propinas.length ? propinas.map((x, k) => fila('p', x, k)).join('') : '<p class="fp-empty">Sin propina.</p>'}</div>
                 <div class="fp-sec">Pago<button class="fp-add" id="fp-addg" aria-label="Agregar otro medio de pago" title="Agregar otro medio de pago">+</button></div>
                 <div class="fp-rows">${pagos.map((x, k) => fila('g', x, k)).join('')}</div>
-                <div class="fp-fe"><div><b>Factura electrónica DIAN</b><small>${!c ? 'Sin cliente: sale POS electrónico (consumidor final)' : fe ? `Se envía a ${c.correo || 'su correo'}` : 'Sale POS electrónico'}</small></div><button class="sw ${fe ? 'on' : ''}" data-sw="fe" aria-label="Factura electrónica" ${c ? '' : 'disabled'}></button></div>
+                ${sinFE ? '<div class="fp-fe"><div><b>Tiquete de venta</b><small>El negocio aún no factura electrónicamente (se habilita en Administración → Factura electrónica DIAN)</small></div></div>' : `<div class="fp-fe"><div><b>Factura electrónica DIAN</b><small>${!c ? 'Sin cliente: sale POS electrónico (consumidor final)' : fe ? `Se envía a ${c.correo || 'su correo'}` : 'Sale POS electrónico'}</small></div><button class="sw ${fe ? 'on' : ''}" data-sw="fe" aria-label="Factura electrónica" ${c ? '' : 'disabled'}></button></div>`}
                 ${faltanDatos ? `<div class="cli-fe-box"><b>Datos para la factura de ${c.nombre}</b>${window.CLI.feCampos(feDatos, 'pf')}<label class="inv-sc"><input type="checkbox" id="pf-rec" ${recordar ? 'checked' : ''}> Recordar que siempre pide factura electrónica</label><div id="pf-err"></div></div>` : ''}
                 <div class="fp-vuelto ${dif < 0 || (dif > 0 && !pagos.some((x) => x.medio === 'Efectivo')) ? 'falta' : ''}"><span>${dif < 0 ? 'Falta:' : 'Vuelto:'}${dif > 0 && !pagos.some((x) => x.medio === 'Efectivo') ? '<small>Solo el efectivo da vuelto: ajusta el monto</small>' : ''}</span><b class="num">${cop(Math.abs(dif))}</b></div>
               </section>
@@ -806,7 +812,7 @@
       document.getElementById('confirm').onclick = () => {
         if (dif < 0) return toast(`Falta ${cop(-dif)} por pagar: revisa los montos de pago`);
         if (sinEfectivoConVuelto) return toast('Solo el efectivo da vuelto: el pago con tarjeta, Nequi, Daviplata o transferencia debe ser exacto');
-        if (D.feDocs.disponibles <= 0) return toast('No quedan documentos electrónicos: compra un paquete en Factura electrónica DIAN → Paquetes de documentos');
+        if (!sinFE && D.feDocs.disponibles <= 0) return toast('No quedan documentos electrónicos: compra un paquete en Factura electrónica DIAN → Paquetes de documentos');
         if (faltanDatos) {
           guardarDatos();
           const e = window.CLI.datosFE(c, feDatos);
@@ -816,18 +822,19 @@
         close();
         const items = lineas;
         const m0 = D.mesas.find((x) => x.n === state.mesa), m = { ...m0, mesero: { Laura: 'Laura Restrepo', 'Andrés': 'Andrés Cárdenas', Camila: 'Camila Torres' }[m0.mesero] || m0.mesero };
-        const numero = fe ? D.consecutivos.factura++ : D.consecutivos.pos++;
-        D.feDocs.disponibles--;
-        const html = window.TICKETS.documento({ tipo: fe ? 'factura' : 'pos', numero, fecha: new Date(), items, propina: tip, medio: pagos.length > 1 ? pagos.map((x) => `${x.medio} ${cop(x.monto)}`).join(' + ') : medioTxt, mesa: m.n, mesero: m.mesero, cliente: fe ? { nombre: c.nombre, tipoDoc: c.tipoDoc || 'CC', doc: c.doc, correo: c.correo } : null });
+        if (sinFE && !D.consecutivos.tiquete) D.consecutivos.tiquete = 1;
+        const numero = sinFE ? D.consecutivos.tiquete++ : fe ? D.consecutivos.factura++ : D.consecutivos.pos++;
+        if (!sinFE) D.feDocs.disponibles--;
+        const html = window.TICKETS.documento({ tipo: sinFE ? 'tiquete' : fe ? 'factura' : 'pos', numero, fecha: new Date(), items, propina: tip, medio: pagos.length > 1 ? pagos.map((x) => `${x.medio} ${cop(x.monto)}`).join(' + ') : medioTxt, mesa: m.n, mesero: m.mesero, cliente: fe ? { nombre: c.nombre, tipoDoc: c.tipoDoc || 'CC', doc: c.doc, correo: c.correo } : null });
         // Inventario: en partes iguales se descuenta todo al cobrar la última parte.
         const inv = opts.invLineas !== undefined ? opts.invLineas : restoPartes ? vivos(m0.n).map((i) => [i.nombre, i.q]) : lineas.map((i) => [i.nombre, i.q]);
-        const r = registrarVenta({ id: opts.alCobrar ? null : ventaIdDe(m.n), tipo: 'Salón', mesa: m.n, mesero: m0.mesero, cliente: c && c.nombre, medio: medioTxt, total, fe, lineas: inv, propina: tip, pagos: pagosCaja, propinaMedios: propinas.filter((x) => +x.monto > 0), personas: m0.personas, minutos: m0.min, html, items: lineas.map((i) => ({ q: i.q, nombre: i.nombre, precio: i.precio, premio: i.premio, descuento: i.descuento })), creadaPor: m0.mesero, doc: `${fe ? 'NUDF' : 'NUDP'}${numero}`, descuento: lineas.filter((i) => i.descuento).reduce((a, i) => a - i.q * i.precio, 0) });
+        const r = registrarVenta({ id: opts.alCobrar ? null : ventaIdDe(m.n), tipo: 'Salón', mesa: m.n, mesero: m0.mesero, cliente: c && c.nombre, medio: medioTxt, total, fe, lineas: inv, propina: tip, pagos: pagosCaja, propinaMedios: propinas.filter((x) => +x.monto > 0), personas: m0.personas, minutos: m0.min, html, items: lineas.map((i) => ({ q: i.q, nombre: i.nombre, precio: i.precio, premio: i.premio, descuento: i.descuento })), creadaPor: m0.mesero, doc: sinFE ? `T${numero}` : `${fe ? 'NUDF' : (window.PERFIL ? window.PERFIL.dian.prefijo : 'NUDP')}${numero}`, descuento: lineas.filter((i) => i.descuento).reduce((a, i) => a - i.q * i.precio, 0) });
         // Historial del cliente en la base del negocio (los sellos los lleva Clubify Fidelización).
         if (c) c.gastado += sub;
-        const docTxt = `${fe ? 'Factura NUDF' : 'POS NUDP'}${numero}`;
+        const docTxt = sinFE ? `Tiquete ${numero}` : `${fe ? 'Factura NUDF' : `POS ${window.PERFIL ? window.PERFIL.dian.prefijo : 'NUDP'}`}${numero}`;
         const docPrev = () => window.TICKETS.preview({
-          titulo: fe ? 'Factura electrónica · validada por la DIAN' : 'POS electrónico · validado por la DIAN',
-          nota: `Venta #${r.id} registrada${opts.titulo ? ` (${opts.titulo})` : ''}. ${fe ? `Se envió a ${c.correo}.` : 'Documento equivalente POS.'}${r.avisos.length ? ' ' + r.avisos.join(' ') : ''}`,
+          titulo: sinFE ? 'Tiquete de venta' : fe ? 'Factura electrónica · validada por la DIAN' : 'POS electrónico · validado por la DIAN',
+          nota: `Venta #${r.id} registrada${opts.titulo ? ` (${opts.titulo})` : ''}. ${sinFE ? 'Tiquete sin validez de factura electrónica.' : fe ? `Se envió a ${c.correo}.` : 'Documento equivalente POS.'}${r.avisos.length ? ' ' + r.avisos.join(' ') : ''}`,
           docs: [{ etiqueta: fe ? 'Factura' : 'POS', html }],
           extra: c ? `<button class="btn" data-send="Enviado por WhatsApp a ${c.nombre}">WhatsApp</button><button class="btn" data-send="Enviado al correo de ${c.nombre}">Correo</button>` : '',
         });
@@ -1321,11 +1328,13 @@
   };
 
   // Lo que usan las pantallas de pages2.js.
-  window.C = { resumenCaja, rankingMeseros, falta, dobleCuenta: () => !!D.config.serviciosYProductos, D, cop, esc, ic, pillFor, shell, toast, initials, avColor, $app, $modal, PAGES, route, registrarVenta, precioDe };
+  window.C = { logoHTML: () => logo(), resumenCaja, rankingMeseros, falta, dobleCuenta: () => !!D.config.serviciosYProductos, D, cop, esc, ic, pillFor, shell, toast, initials, avColor, $app, $modal, PAGES, route, registrarVenta, precioDe };
 
   function route() {
     $modal.innerHTML = '';
     const h = location.hash.replace(/^#\/?/, '');
+    // Negocio con Facturación habilitada que aún no la configuró: primero el asistente de Empezar desde cero.
+    if (window.NEGOCIO_NUEVO && h !== 'master') return window.ALTA.view();
     if (h.startsWith('f/')) { const pg = h.slice(2); if (!window.ROL.puedeVer(pg)) return window.ROL.sinPermiso(pg); return (PAGES[pg] || viewSalon)(); }
     if (h === 'inicio') return viewInicio();
     if (h === 'master') return window.AUTO.master();

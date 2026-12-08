@@ -364,3 +364,20 @@ Comanda, precuenta ("Control de mesa") y factura/POS copian los tickets reales d
 - No desplegar.
 - No tocar bases de datos ni variables de entorno.
 - Commit solo de los archivos propios, por ruta.
+
+## 13. Activar Facturación a un negocio de Fidelización (sin duplicar nada)
+
+**Regla (decidida por Jhon):** Clubify Facturación no es otro producto con sus propias cuentas. Todo negocio de Clubify Fidelización puede tener Facturación **sobre la misma cuenta**. Nunca se crea otro negocio, otro usuario ni otro cliente.
+
+- **Solo Colombia por ahora.** Cada negocio tiene su país (el de su cuenta de Fidelización). Fuera de Colombia, el interruptor de Facturación está apagado y bloqueado ("Solo Colombia"), y al entrar ven "Por ahora Clubify Facturación solo está disponible en Colombia".
+- **Se activa a mano:** en la configuración de Clubify (Master Admin) cada negocio tiene el interruptor **Facturación**. Ejemplo: La Gloriosa (Medellín, Colombia) → encender Facturación → listo. No hay botón de "crear negocio" para Facturación.
+- **Qué se reutiliza de Fidelización (no se vuelve a pedir ni a crear):**
+  - el negocio: nombre y ciudad (solo lectura en el asistente);
+  - el dueño: entra con **su misma cuenta** y queda como gerente; en Facturación solo se le pide un PIN de 4 números para la caja;
+  - sus usuarios: aparecen en "Ya tienen usuario en tu Clubify" y se agregan con un rol (mesero o administrador) y un PIN. Si alguien escribe a mano el nombre de un usuario que ya existe, el asistente no deja seguir y pide agregarlo desde la lista;
+  - sus clientes: la base de clientes de Facturación **es la misma** de Fidelización (no se copia).
+- **Qué es propio de Facturación y arranca en cero:** salones y mesas, carta e inventario, ventas, caja y arqueos, consecutivos y documentos DIAN, roles y PIN del POS.
+- **Asistente al primer ingreso** (8 pasos, guarda el borrador): 1) Tu negocio: completa razón social, NIT, dirección, teléfono, tipo y "servicios por hora". 2) Tu cuenta: PIN. 3) Equipo. 4) Salones y mesas (cuadradas 2 puestos, redondas 4, rectangulares 6; máx. 15 por salón). 5) Carta (se puede dejar para después). 6) Caja y pagos (medios, propina 0/5/10%, base). 7) DIAN: "todavía no facturo electrónicamente" o resolución POS (prefijo, número, desde, hasta, vence). 8) Revisar y activar.
+- **Negocio sin facturación electrónica:** vende con **tiquete de venta** normal (sin numeración DIAN ni CUFE). Con resolución, para emitir POS electrónico primero compra un paquete de documentos.
+- **Master Admin:** columna País, interruptor de Facturación por negocio, estado (Sin activar / Sin configurar / Configurada / No disponible), "Entrar" y "Reiniciar" (borra solo lo de Facturación de ese negocio; Fidelización no se toca).
+- **En el sistema real:** todo registro de Facturación lleva el id del negocio (el mismo de Fidelización) y el servidor nunca deja leer ni escribir datos de otro negocio. Usuarios y clientes son las mismas tablas de Clubify, con un rol/PIN de POS adicional.
