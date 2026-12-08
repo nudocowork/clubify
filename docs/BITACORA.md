@@ -8,6 +8,20 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (231) — Menú de Facturación en la barra lateral de Clubify, bajo el interruptor
+
+Pedido de Jhon: el menú del POS (Restaurante, Ventas, Productos, Personas, Dinero, Operación) debe ir **debajo de Fidelización | Facturación**, con secciones que se abren y cierran, adaptado al sistema de Clubify.
+
+- **Puente** (`lib/facturacion/puente-pos.ts`): se inyecta en el `index.html` del POS al servirlo con el pase (`facturacion/pos/[pase]/[[...ruta]]/route.ts`). **No se tocó `pos-prototipo/`**, porque Jhon lo sigue editando.
+  - Lee el riel que pinta el POS, ya con permisos por rol, contadores y página activa, y se lo manda a la página padre con `postMessage` del mismo origen.
+  - Esconde el riel del POS solo con la barra de Clubify a la vista (≥1024 px). En el celular el POS conserva su barra de abajo.
+  - Navega (`#/f/<página>`) cuando la barra se lo pide.
+- **Barra** (`components/MenuFacturacion.tsx`, montado en `AppShell` en `/app/facturacion`):
+  - Mismo estilo que el menú de Fidelización: cabecera de sección en mayúsculas con ▸/▾, renglón con ícono y resaltado `bg-sidebar-active`.
+  - La sección donde está parado queda abierta; las demás recuerdan si se abrieron (localStorage).
+- **Si Jhon cambia las clases del riel** (`aside.rx`, `.rx-sec`, `.rx-btn`, `.rx-fly a`), el menú lateral queda en «Cargando menú…»: hay que ajustar el puente.
+- **Verificado:** tsc, eslint y la sintaxis del script inyectado.
+
 ## 2026-12-08 (230) — Selector de producto → interruptor de dos botones (opción 1 de Jhon)
 
 **Commiteado y empujado; falta desplegar el FRONTEND.** Referencia visual: artefacto `HH3cb2bpZ7Gx5Jp7drNpKG`, opción 1.

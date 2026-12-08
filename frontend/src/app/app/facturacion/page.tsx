@@ -125,6 +125,7 @@ function PosPantallaCompleta({ pase, error }: { pase: string | null; error: stri
             <iframe
               src={`/app/facturacion/pos/${encodeURIComponent(pase)}/index.html?como=gerente#/f/salon`}
               title="Clubify Facturación"
+              data-pos-clubify=""
               onLoad={() => setCargado(true)}
               className={`absolute inset-0 h-full w-full border-0 bg-white transition-opacity duration-200 ${
                 cargado ? 'opacity-100' : 'opacity-0'

@@ -21,6 +21,7 @@ import { panelBrandCss } from '@/lib/panel-brand-theme';
 import { SECCIONES_ADMIN } from '@/lib/secciones-admin';
 import { EVENTO_PENDIENTES_POR_ASIGNAR } from '@/lib/pendientes-por-asignar';
 import { SelectorDeProducto, useAccesoFacturacion } from '@/components/SelectorDeProducto';
+import { MenuFacturacion } from '@/components/MenuFacturacion';
 import { paginaPermitida, primeraPaginaPermitida } from '@/lib/permisos-de-equipo';
 import {
   getCategoryBySlug,
@@ -1539,10 +1540,10 @@ export default function AppShell({
         </div>
       )}
 
-      {/* En Facturación el POS trae su propio menú: aquí solo queda el
-          encabezado con el interruptor (y abajo la cuenta). */}
+      {/* En Facturación, bajo el interruptor va el menú del POS (que el POS
+          esconde de su lado cuando esta barra está a la vista). */}
       {conInterruptor && pathname?.startsWith('/app/facturacion') ? (
-        <div className="flex-1" />
+        <MenuFacturacion />
       ) : (
       <div className="flex-1 overflow-y-auto sidebar-scroll -mx-1 px-1 pr-2 overscroll-contain">
         {(() => {

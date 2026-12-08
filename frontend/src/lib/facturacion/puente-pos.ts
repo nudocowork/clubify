@@ -1,0 +1,82 @@
+// ============================================================================
+//   Puente entre el POS (iframe) y la barra lateral de Clubify
+// ============================================================================
+// El POS de Jhon trae su propio riel de íconos (Restaurante, Ventas, …). Dentro
+// del panel eso dejaba dos menús lado a lado, y el de Clubify vacío bajo el
+// interruptor Fidelización | Facturación. Este puente:
+//   1. lee el menú que el POS acaba de pintar (con permisos por rol, contadores
+//      y página activa ya resueltos por el POS) y se lo manda a la página padre,
+//      que lo pinta en la barra lateral con el estilo de Clubify;
+//   2. esconde el riel del POS solo cuando la barra lateral de Clubify está a la
+//      vista (pantallas lg, ≥1024 px). En el celular el POS conserva su barra
+//      de abajo, porque ahí la lateral de Clubify es un cajón escondido;
+//   3. navega cuando la barra lateral se lo pide.
+// Se inyecta al servir index.html (ver la ruta del pase) para no tocar los
+// archivos de `pos-prototipo/`, que Jhon sigue editando.
+
+export const TIPO_MENU = 'clubify-pos-menu';
+export const TIPO_IR = 'clubify-pos-ir';
+
+export type PaginaPos = { href: string; nombre: string; icono: string; on: boolean; cuenta: string; aviso: string };
+export type SeccionPos = { nombre: string; icono: string; cuenta: string; on: boolean; paginas: PaginaPos[] };
+
+export const SCRIPT_PUENTE_POS = `<script>
+(function () {
+  if (window.parent === window) return;
+  var raiz = document.documentElement;
+  var estilo = document.createElement('style');
+  estilo.textContent =
+    'html.clubify-incrustado aside.rx{display:none!important}' +
+    'html.clubify-incrustado .shell.shell-rx{grid-template-columns:minmax(0,1fr)!important}' +
+    'html.clubify-incrustado .shell-rx>.main{grid-column:1!important}';
+  document.head.appendChild(estilo);
+
+  var ancho;
+  try { ancho = window.parent.matchMedia('(min-width: 1024px)'); } catch (e) { ancho = null; }
+  function ajustar() { raiz.classList.toggle('clubify-incrustado', !!(ancho && ancho.matches)); }
+  ajustar();
+  if (ancho && ancho.addEventListener) ancho.addEventListener('change', ajustar);
+
+  function texto(el) { return el ? (el.textContent || '').trim() : ''; }
+  var ultimo = '';
+  function leer() {
+    var rx = document.querySelector('aside.rx');
+    var secciones = !rx ? [] : [].slice.call(rx.querySelectorAll('.rx-sec:not(.rx-logo)')).map(function (sec) {
+      var b = sec.querySelector('.rx-btn');
+      var spans = b ? b.querySelectorAll('span:not(.rx-b)') : [];
+      return {
+        nombre: texto(spans[spans.length - 1]),
+        icono: b && b.querySelector('svg') ? b.querySelector('svg').outerHTML : '',
+        cuenta: texto(b && b.querySelector('.rx-b')),
+        on: !!(b && b.classList.contains('on')),
+        paginas: [].slice.call(sec.querySelectorAll('.rx-fly a')).map(function (a) {
+          var em = a.querySelector('em:not(.warn)'), w = a.querySelector('em.warn');
+          return {
+            href: a.getAttribute('href') || '',
+            nombre: texto(a.querySelector('span')),
+            icono: a.querySelector('svg') ? a.querySelector('svg').outerHTML : '',
+            on: a.classList.contains('on'),
+            cuenta: texto(em),
+            aviso: texto(w)
+          };
+        })
+      };
+    });
+    var json = JSON.stringify(secciones);
+    if (json === ultimo) return;
+    ultimo = json;
+    window.parent.postMessage({ tipo: '${TIPO_MENU}', secciones: secciones }, location.origin);
+  }
+  var pendiente = 0;
+  function programar() { if (!pendiente) pendiente = setTimeout(function () { pendiente = 0; leer(); }, 50); }
+  new MutationObserver(programar).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('hashchange', programar);
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin || !e.data || e.data.tipo !== '${TIPO_IR}') return;
+    if (e.data.pedir) { ultimo = ''; leer(); return; }
+    var h = String(e.data.href || '');
+    if (/^#\\/f\\/[\\w-]+$/.test(h)) location.hash = h;
+  });
+  programar();
+})();
+</script>`;

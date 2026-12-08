@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { ARCHIVOS_POS } from '@/lib/facturacion/prototipo-pos.generado';
+import { SCRIPT_PUENTE_POS } from '@/lib/facturacion/puente-pos';
 
 // Entrega el POS (prototipo de Jhon) SOLO a quien trae un pase firmado por el
 // backend. Es el candado de servidor del piloto: sin pase válido, abrir la
@@ -51,6 +52,13 @@ export async function GET(
   const archivo = clave.includes('..') ? undefined : ARCHIVOS_POS[clave];
   if (!archivo) return new NextResponse('No encontrado', { status: 404, headers: cabeceras });
 
-  const cuerpo = archivo.texto ?? Buffer.from(archivo.base64 ?? '', 'base64');
+  let texto = archivo.texto;
+  // El menú del POS se muestra en la barra lateral de Clubify: ver puente-pos.ts.
+  if (clave === 'index.html' && texto !== undefined) {
+    texto = texto.includes('</body>')
+      ? texto.replace('</body>', `${SCRIPT_PUENTE_POS}</body>`)
+      : texto + SCRIPT_PUENTE_POS;
+  }
+  const cuerpo = texto ?? Buffer.from(archivo.base64 ?? '', 'base64');
   return new NextResponse(cuerpo, { headers: { ...cabeceras, 'Content-Type': archivo.tipo } });
 }
