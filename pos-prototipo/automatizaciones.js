@@ -244,6 +244,24 @@ ${r.top.length ? `🏆 Top meseros hoy: ${r.top.map((t, i) => `${i + 1}. ${t.nom
     };
   }
 
+  // ---------- Documentos DIAN: lo que nos cuesta MATIAS (bolsa Casa de Software) y lo que ganamos ----------
+  // Propuesta MATIAS API, 10-nov-2026: bolsa anual compartida entre todos los NIT, vence al año, sin IVA (Art. 476-21 ET).
+  const BOLSAS = [[5000, 220000], [10000, 400000], [30000, 630000], [50000, 850000], [150000, 2250000], [300000, 3900000]];
+  let bolsa = 10000;
+  function docsMargen() {
+    const { cop } = window.C, P = window.C.D.feDocs.paquetes, [bq, bv] = BOLSAS.find((b) => b[0] === bolsa), cu = bv / bq;
+    // Comisión aproximada de la pasarela (Wompi): 2,65 % + $ 700 + IVA por cada compra de un negocio.
+    const pasarela = (v) => Math.round((v * 0.0265 + 700) * 1.19);
+    return `<div class="card mg"><div class="card-head"><div><h3>Documentos DIAN · costo y ganancia</h3><div class="muted" style="font-size:12px">Precio de venta = lo que paga cada negocio (como Fudo). Costo = bolsa MATIAS API Casa de Software.</div></div>
+      <label class="mg-b">Bolsa MATIAS que compramos <select id="mg-bolsa">${BOLSAS.map(([q, v]) => `<option value="${q}" ${q === bolsa ? 'selected' : ''}>${q.toLocaleString('es-CO')} docs · ${cop(v)} al año (${cop(v / q)} c/u)</option>`).join('')}</select></label></div>
+      <div class="table-wrap"><table class="t"><thead><tr><th>Paquete</th><th class="r">Precio de venta</th><th class="r">Por documento</th><th class="r">Costo MATIAS</th><th class="r">Pasarela (aprox.)</th><th class="r">Ganancia</th><th class="r">Margen</th></tr></thead><tbody>
+      ${P.map(([q, v]) => { const c = Math.round(q * cu), w = pasarela(v), g = v - c - w; return `<tr><td><b>${q.toLocaleString('es-CO')}</b> documentos</td><td class="r num">${cop(v)}</td><td class="r num">${cop(Math.round(v / q * 10) / 10)}</td><td class="r num">${cop(c)}</td><td class="r num">${cop(w)}</td><td class="r num"><b>${cop(g)}</b></td><td class="r"><span class="pill ${g / v >= 0.5 ? 'p-ok' : g / v >= 0.25 ? 'p-warn' : 'p-bad'}">${Math.round((g / v) * 100)}%</span></td></tr>`; }).join('')}
+      </tbody></table></div>
+      <div class="card-body mg-notas"><div><b>Certificado de firma por negocio:</b> ${cop(104000)} al año por cada NIT (1 a 99 NIT). La bolsa desde 10.000 documentos regala el primero.</div>
+        <div><b>Meta para mantener la tarifa:</b> 3 negocios (NIT distintos al de Clubify) habilitados en el año.</div>
+        <div><b>Ojo:</b> la bolsa de MATIAS vence al año y no se acumula (solo hasta 20 % si se renueva antes). Los paquetes que vende Clubify no vencen: comprar la bolsa según el consumo real de todos los negocios.</div></div></div>`;
+  }
+
   // ---------- Master Admin de Clubify ----------
   function master() {
     const { $app, toast, ic } = window.C;
@@ -258,7 +276,9 @@ ${r.top.length ? `🏆 Top meseros hoy: ${r.top.map((t, i) => `${i + 1}. ${t.nom
           <td>${n.wa ? `<span class="pill p-ok">${n.wa}</span>` : '<span class="muted">Sin conectar</span>'}</td><td class="r num">${n.automatizaciones ? n.mensajes : '—'}</td></tr>`).join('')}
         </tbody></table></div></div>
         <p class="muted" style="margin-top:12px">Este panel lo ve solo el equipo de Clubify, no los negocios.</p>
+        ${docsMargen()}
       </main><span class="proto-tag">PROTOTIPO VISUAL</span>`;
+    const mb = document.getElementById('mg-bolsa'); if (mb) mb.onchange = () => { bolsa = +mb.value; master(); };
     $app.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => {
       const [id, k] = b.dataset.m.split('|'), n = M.negocios.find((x) => x.id === id);
       n[k] = !n[k]; saveM(); master();

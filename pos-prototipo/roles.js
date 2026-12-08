@@ -56,7 +56,7 @@
   const PANTALLA = {
     salon: 'mesas.ver', cocina: 'cocina',
     ventas: 'ventas.ver', caja: 'caja.ver', movimientos: 'caja.ver', facturas: 'fe.ver', propinas: 'ventas.ver', descuentos: 'ventas.ver',
-    inventario: 'inv.ver', modificadores: 'inv.ver', precios: 'inv.ver', productos: 'inv.ver', recetas: 'inv.ver', ingredientes: 'inv.ver', stock: 'inv.ver',
+    inventario: 'inv.ver', 'ficha-tecnica': 'inv.ver', productos: 'inv.ver', recetas: 'inv.ver', ingredientes: 'inv.ver', stock: 'inv.ver',
     clientes: 'clientes', ctacte: 'clientes', proveedores: 'gastos', gastos: 'gastos', finanzas: 'finanzas', 'top-meseros': 'ventas.topMeseros', indicadores: 'reportes',
     'adm-plan': 'plan', automatizaciones: 'avisos.ver',
   };
@@ -141,14 +141,14 @@
   }
 
   // Acción sensible: si el rol no tiene el permiso, el gerente la autoriza con su PIN en ese equipo.
-  function autorizar({ titulo, detalle, perm, body = '', boton = 'Confirmar', antes }, onOk) {
+  function autorizar({ titulo, detalle, perm, body = '', boton = 'Confirmar', antes, peligro }, onOk) {
     const ok = can(perm);
     modal(titulo, `${detalle ? `<p style="margin:0">${detalle}</p>` : ''}${body}
-      ${ok ? `<div class="inv-alert info">Lo haces como <b>${yo().nombre}</b> (${rol(yo().rol).nombre}).</div>`
+      ${peligro ? '<div class="inv-alert bad"><b>Esta acción no se puede deshacer.</b></div>' : ''}${ok ? `<div class="inv-alert info">Lo haces como <b>${yo().nombre}</b> (${rol(yo().rol).nombre}).</div>`
         : `<div class="role-lock"><b>🔒 Tu rol no tiene este permiso: "${textoPerm(perm)}".</b><span>Estás como ${yo().nombre} (${rol(yo().rol).nombre}). Pídele al gerente que escriba su PIN para autorizarlo.</span>
           <div class="field"><label for="rl-pin">PIN del gerente</label><input class="input num" id="rl-pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="new-password"></div>
           <small class="muted">PIN de prueba del gerente: 1234</small></div>`}
-      <div id="rl-err"></div>`, `<button class="btn btn-primary" id="rl-ok">${ok ? boton : 'Autorizar y ' + boton.toLowerCase()}</button>`, ($m, close) => {
+      <div id="rl-err"></div>`, `<button class="btn btn-primary ${peligro ? 'btn-peligro' : ''}" id="rl-ok">${ok ? boton : 'Autorizar y ' + boton.toLowerCase()}</button>`, ($m, close) => {
       $m.querySelector('#rl-ok').onclick = () => {
         const errEl = $m.querySelector('#rl-err');
         if (antes) { const e = antes($m); if (e) return (errEl.innerHTML = `<div class="inv-alert bad">${e}</div>`); }

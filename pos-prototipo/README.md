@@ -5,6 +5,8 @@ y con las reglas aprobadas por Jhon Arias. Es HTML, CSS y JavaScript sin framewo
 tiene backend ni base de datos** y no toca el resto del proyecto. Todos los datos son de
 ejemplo (Nudo Coffee) y viven en `data.js` y en el `localStorage` del navegador.
 
+Qué hay que construir y qué reglas ya están decididas: ver [`ESPECIFICACION.md`](ESPECIFICACION.md).
+
 ## Cómo verlo
 
 ```bash

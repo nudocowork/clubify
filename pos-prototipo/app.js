@@ -173,7 +173,7 @@
   const NAV = [
     { s: 'Restaurante', items: [['salon', 'Salón y mesas', 'table', 7]] },
     { s: 'Ventas', items: [['ventas', 'Ventas', 'receipt'], ['top-meseros', 'Top de meseros', 'star'], ['caja', 'Caja y arqueos', 'cash'], ['movimientos', 'Movimientos de caja', 'layers'], ['facturas', 'Factura electrónica', 'doc'], ['propinas', 'Propinas', 'heart'], ['descuentos', 'Descuentos', 'tag']] },
-    { s: 'Productos', items: [['inventario', 'Inventario', 'box'], ['modificadores', 'Modificadores', 'plus'], ['precios', 'Listas de precios', 'tag']] },
+    { s: 'Productos', items: [['inventario', 'Inventario', 'box'], ['ficha-tecnica', 'Ficha técnica', 'doc']] },
     { s: 'Personas', items: [['clientes', 'Clientes', 'users'], ['ctacte', 'Cuentas corrientes', 'card'], ['proveedores', 'Proveedores', 'truck']] },
     { s: 'Dinero', items: [['gastos', 'Gastos', 'wallet'], ['finanzas', 'Finanzas', 'bank'], ['indicadores', 'Indicadores', 'chart']] },
     { s: 'Operación', items: [['cocina', 'Monitor de cocina', 'chef'], ['automatizaciones', 'Automatizaciones', 'bell'], ['admin', 'Administración', 'gear']] },
@@ -237,28 +237,24 @@
     const [title, section] = TITLES[page] || ['', ''];
     const R = window.ROL, u = R.yo();
     // Menú lateral (opción 3, estilo Linear/Slack): buscador con Ctrl K, páginas fijadas con ★ y grupos plegables.
+    // Menú lateral = opción 5 (como Teams/Toast): riel angosto con el nombre de cada sección bajo su ícono;
+    // al pasar el cursor (o con el teclado) se abre el menú con las páginas de esa sección.
     const grupos = NAV.map((g) => ({ ...g, items: g.items.filter(([id]) => R.puedeVer(id)) })).filter((g) => g.items.length);
-    const todos = grupos.flatMap((g) => g.items);
-    const fij = sideFijados().filter((id) => todos.some(([x]) => x === id));
     const esOn = (id) => id === page || (id === 'admin' && page.startsWith('adm-'));
-    const item = ([id, label, icon, count], enFijados) => `<div class="sx-row" data-q="${esc(label.toLowerCase())}"><a title="${label}" class="nav sx-it ${esOn(id) ? 'on' : ''}" href="#/f/${id}">${ic(icon, 16)}<span class="sx-l">${label}</span>${count ? `<span class="count">${count}</span>` : ''}${id === 'automatizaciones' && !window.AUTO.activo() ? '<span class="count sx-warn">No contratado</span>' : ''}</a><button class="sx-pin ${fij.includes(id) ? 'on' : ''}" data-pin="${id}" title="${fij.includes(id) ? 'Quitar de fijados' : 'Fijar arriba'}" aria-label="${fij.includes(id) ? 'Quitar' : 'Fijar'} ${label}">★</button></div>`;
-    const plegados = sidePlegados();
-    const grupo = (k, titulo, html, extra = '') => `<div class="sx-g ${extra}" data-sxg="${k}"><button class="sx-gh" data-fold="${k}" aria-expanded="${!plegados.includes(k)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>${titulo}</button><div class="sx-items" ${plegados.includes(k) ? 'hidden' : ''}>${html}</div></div>`;
-    const nav = (fij.length ? grupo('fijados', 'Fijados', fij.map((id) => item(todos.find(([x]) => x === id), true)).join(''), 'sx-fij') : '')
-      + grupos.map((g) => grupo(g.s, g.s, g.items.map((it) => item(it)).join(''))).join('');
+    const ICON_SEC = { Restaurante: 'table', Ventas: 'receipt', Productos: 'box', Personas: 'users', Dinero: 'bank', 'Operación': 'gear' };
+    const nav = grupos.map((g) => {
+      const on = g.items.some(([id]) => esOn(id)), total = g.items.reduce((a, it) => a + (it[3] || 0), 0);
+      return `<div class="rx-sec"><a class="rx-btn ${on ? 'on' : ''}" href="#/f/${g.items[0][0]}" aria-haspopup="true" ${on ? 'aria-current="true"' : ''}>${total ? `<span class="rx-b">${total}</span>` : ''}${ic(ICON_SEC[g.s] || 'grid', 22)}<span>${g.s}</span></a>
+        <div class="rx-fly" role="menu" aria-label="${g.s}"><h6>${g.s}</h6>${g.items.map(([id, label, icon, count]) => `<a role="menuitem" class="${esOn(id) ? 'on' : ''}" href="#/f/${id}">${ic(icon, 16)}<span>${label}</span>${count ? `<em>${count}</em>` : ''}${id === 'automatizaciones' && !window.AUTO.activo() ? '<em class="warn">No contratado</em>' : ''}</a>`).join('')}</div></div>`;
+    }).join('');
     $app.innerHTML = `
-      <div class="shell">
-        <aside class="side sx">
-          <div class="sx-prod">
-            <button class="side-head sx-ws" id="sx-prod-btn" aria-haspopup="menu" aria-expanded="false" title="Cambiar de producto">${logoMark(28)}<div class="name sx-name"><b>${esc(D.negocio.nombre)}</b><small>Clubify Facturación</small></div><svg class="sx-prod-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg></button>
-            <div class="sx-prod-menu" id="sx-prod-menu" role="menu" hidden>
-              <div class="sx-prod-cap">Cambiar de producto</div>
-              <a class="sx-prod-i" role="menuitem" href="#/fidelizacion"><span class="sx-prod-ic fid">${ic('heart', 18)}</span><span><b>Clubify Fidelización</b><small>Tarjetas de sellos, premios y clientes</small></span></a>
-              <a class="sx-prod-i on" role="menuitem" href="#/f/salon" aria-current="page"><span class="sx-prod-ic fac">${ic('cash', 18)}</span><span><b>Clubify Facturación</b><small>Mesas, caja, inventario y factura DIAN</small></span><span class="sx-prod-ck">✓</span></a>
-            </div>
-          </div>
-          <label class="sx-srch" title="Buscar o ir a… (Ctrl K)">${ic('search', 15)}<input id="sx-q" placeholder="Buscar o ir a…" autocomplete="off" aria-label="Buscar en el menú"><kbd>Ctrl K</kbd></label>
-          <nav class="sx-nav" aria-label="Menú principal">${nav}<p class="sx-none" hidden>No hay páginas con ese nombre.</p></nav>
+      <div class="shell shell-rx">
+        <aside class="rx" aria-label="Menú principal">
+          <div class="rx-sec rx-logo"><a class="rx-btn" href="#/f/salon" title="Clubify Facturación · cambiar de producto" aria-haspopup="true">${logoMark(34)}</a>
+            <div class="rx-fly" role="menu" aria-label="Cambiar de producto"><h6>${esc(D.negocio.nombre)}</h6>
+              <a role="menuitem" href="#/fidelizacion">${ic('heart', 16)}<span>Clubify Fidelización</span></a>
+              <a role="menuitem" class="on" href="#/f/salon">${ic('cash', 16)}<span>Clubify Facturación</span></a></div></div>
+          ${nav}
         </aside>
         <div class="main">
           <header class="top">
@@ -274,6 +270,15 @@
         </div>
       </div>`;
     bindSide();
+    // Celular y tablet vertical: el riel pasa a ser una barra abajo; tocar una sección abre sus páginas.
+    $app.querySelectorAll('.rx-sec > .rx-btn').forEach((b) => (b.onclick = (e) => {
+      if (!window.matchMedia('(max-width: 900px)').matches) return;
+      e.preventDefault();
+      const sec = b.parentElement, abierta = sec.classList.contains('open');
+      $app.querySelectorAll('.rx-sec.open').forEach((x) => x.classList.remove('open'));
+      if (!abierta) sec.classList.add('open');
+    }));
+    $app.querySelectorAll('.rx-fly a').forEach((a) => (a.onclick = () => $app.querySelectorAll('.rx-sec.open').forEach((x) => x.classList.remove('open'))));
     R.bindSelector();
     window.AUTO.bindCampana();
     if (window.IA) window.IA.pintar();
@@ -945,7 +950,7 @@
 
   // ---------- Ventas ----------
   // ---------- Ventas · Historial (igual a Fudo) ----------
-  const vf = { estado: '', mesero: '', cliente: '', medio: '', mesa: '', fact: '', turno: '', masInfo: false, sel: null };
+  const vf = { estado: '', mesero: '', cliente: '', medio: '', mesa: '', fact: '', turno: '', masInfo: false, sel: null, abiertos: false };
   const dd = (n) => String(n).padStart(2, '0');
   const fechaHora = (t) => { const d = new Date(t); return `${dd(d.getDate())}/${dd(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)} ${dd(d.getHours())}:${dd(d.getMinutes())}:${dd(d.getSeconds())}`; };
   // Hora de las ventas de ejemplo ("6:42 p. m.") a fecha de hoy.
@@ -1003,7 +1008,8 @@
     const MES = ['ene.', 'feb.', 'mar.', 'abr.', 'may.', 'jun.', 'jul.', 'ago.', 'sep.', 'oct.', 'nov.', 'dic.'];
     shell('ventas', `<div class="vt-split"><div class="vt-izq">
       <div class="vt-acts"><button class="btn" id="vt-cerrar" data-perm="caja.cierre">${D.arqueo.cerrada ? 'Caja cerrada' : 'Cerrar caja'}</button><button class="btn vt-ico" id="vt-exp" data-perm="ventas.exportar" title="Exportar a Excel" aria-label="Exportar a Excel">${ic('doc', 17)}</button></div>
-      <div class="vt-filtros">
+      <div class="vt-filtros ${vf.abiertos ? 'abierto' : ''}">
+        <button class="vt-ftog" id="vt-ftog" aria-expanded="${vf.abiertos}">${ic('filter', 16)} Filtros${['estado', 'mesero', 'cliente', 'medio', 'mesa', 'fact', 'turno'].filter((k) => vf[k]).length ? ` · ${['estado', 'mesero', 'cliente', 'medio', 'mesa', 'fact', 'turno'].filter((k) => vf[k]).length}` : ''} <span>${vf.abiertos ? '▴' : '▾'}</span></button>
         <div class="vt-fila"><span class="vt-ic" aria-hidden="true">${ic('table2', 17)}</span>
           <label class="vt-f"><select aria-label="Fecha de referencia"><option>Hora inicio</option><option>Hora cierre</option></select></label>
           ${sel('turno', 'Turno', ['Mañana', 'Tarde'])}
@@ -1027,6 +1033,7 @@
       </div>${detalleVenta(lista.find((r) => r.id === vf.sel))}</div>`);
     $app.querySelectorAll('[data-vf]').forEach((s) => (s.onchange = () => { vf[s.dataset.vf] = s.value; viewVentas(); }));
     const lim = document.getElementById('vt-limpiar'); if (lim) lim.onclick = () => { Object.keys(vf).forEach((k) => { if (k !== 'masInfo' && k !== 'sel') vf[k] = ''; }); viewVentas(); };
+    document.getElementById('vt-ftog').onclick = () => { vf.abiertos = !vf.abiertos; viewVentas(); };
     document.getElementById('vt-mas').onclick = () => { vf.masInfo = !vf.masInfo; viewVentas(); };
     $app.querySelectorAll('[data-vrow]').forEach((tr) => {
       const elegir = () => { vf.sel = vf.sel === +tr.dataset.vrow ? null : +tr.dataset.vrow; const top = $app.querySelector('.vt-izq').scrollTop; viewVentas(); $app.querySelector('.vt-izq').scrollTop = top; };
