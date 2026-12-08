@@ -16,7 +16,9 @@ function iframePos(): HTMLIFrameElement | null {
 }
 
 export function MenuFacturacion() {
-  const [secciones, setSecciones] = useState<SeccionPos[]>([]);
+  // null = el POS aún no ha contestado; [] = contestó sin menú (por ejemplo,
+  // está en el asistente de alta del primer ingreso).
+  const [secciones, setSecciones] = useState<SeccionPos[] | null>(null);
   const [abiertas, setAbiertas] = useState<Set<string>>(() => {
     try {
       return new Set(JSON.parse(localStorage.getItem(CLAVE_ABIERTAS) ?? '[]'));
@@ -52,8 +54,15 @@ export function MenuFacturacion() {
   const ir = (href: string) =>
     iframePos()?.contentWindow?.postMessage({ tipo: TIPO_IR, href }, window.location.origin);
 
-  if (!secciones.length) {
+  if (!secciones) {
     return <div className="flex-1 px-3 pt-3 text-[12px] text-sidebar-mute">Cargando menú…</div>;
+  }
+  if (!secciones.length) {
+    return (
+      <div className="flex-1 px-3 pt-3 text-[12px] leading-relaxed text-sidebar-mute">
+        El menú aparece aquí cuando termines de configurar Clubify Facturación.
+      </div>
+    );
   }
 
   return (

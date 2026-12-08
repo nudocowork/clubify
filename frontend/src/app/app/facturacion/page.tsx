@@ -79,11 +79,17 @@ export default function FacturacionPage() {
 function PosPantallaCompleta({ pase, error }: { pase: string | null; error: string | null }) {
   const [cargado, setCargado] = useState(false);
   const [negocio, setNegocio] = useState<string | null>(null);
+  // Id de la subcuenta de Fidelización: el POS lo recibe en ?negocio= para
+  // trabajar sobre la MISMA cuenta (regla de Jhon, ESPECIFICACION.md §13).
+  const [negocioId, setNegocioId] = useState<string | null>(null);
   useEffect(() => {
     const antes = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    api<{ brandName?: string }>('/tenants/me')
-      .then((t) => setNegocio(t?.brandName ?? null))
+    api<{ id?: string; brandName?: string }>('/tenants/me')
+      .then((t) => {
+        setNegocio(t?.brandName ?? null);
+        setNegocioId(t?.id ?? null);
+      })
       .catch(() => {});
     return () => {
       document.body.style.overflow = antes;
@@ -116,16 +122,17 @@ function PosPantallaCompleta({ pase, error }: { pase: string | null; error: stri
         <div className="flex-1 grid place-items-center bg-bg p-6 text-center text-sm text-bad-ink">{error}</div>
       ) : (
         <div className="relative flex-1 bg-bg">
-          {(!pase || !cargado) && (
+          {(!pase || !negocioId || !cargado) && (
             <div className="absolute inset-0 grid place-items-center text-sm text-mute">
               Abriendo Clubify Facturación…
             </div>
           )}
-          {pase && (
+          {pase && negocioId && (
             // Oculto hasta que termina de cargar: así no se ve el marco en blanco
-            // ni el POS armándose a pedazos.
+            // ni el POS armándose a pedazos. Sin ?negocio= el POS abriría el
+            // último negocio usado en este navegador, que puede ser otro.
             <iframe
-              src={`/app/facturacion/pos/${encodeURIComponent(pase)}/index.html?como=gerente#/f/salon`}
+              src={`/app/facturacion/pos/${encodeURIComponent(pase)}/index.html?negocio=${encodeURIComponent(negocioId)}&como=gerente#/f/salon`}
               title="Clubify Facturación"
               data-pos-clubify=""
               onLoad={() => setCargado(true)}

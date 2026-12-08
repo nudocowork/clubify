@@ -8,6 +8,15 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (233) — POS v186 de Jhon en producción y el iframe pasa `?negocio=<id>`
+
+- **POS v186** (PR #327, con `negocio.js` y `alta.js` nuevos): no hay carpeta que copiar a mano. `desplegar.cjs frontend` empaqueta todo `pos-prototipo/` al desplegar.
+- **`/app/facturacion`:** el iframe abre con `?negocio=<Tenant.id>&como=gerente` (el id sale de `/tenants/me`). Es la regla del §13 de la ESPECIFICACION: Facturación va sobre la MISMA cuenta de Fidelización.
+  - Efecto: con un id distinto de `nudo`, el prototipo trata la cuenta como negocio nuevo. Nudo Session deja de ver los datos de ejemplo y ve el asistente de alta.
+  - El prototipo guarda en el navegador lo de cada negocio, separado por ese id.
+- **Menú lateral:** si el POS no tiene menú (asistente de alta), la barra dice «El menú aparece aquí cuando termines de configurar Clubify Facturación» en vez de quedarse en «Cargando menú…».
+- **Pendiente, a la espera del visto bueno de Jhon:** la parte de base de datos, es decir el interruptor por negocio en Master Admin, solo para Colombia. El plan se le mostró antes de construir.
+
 ## 2026-12-08 (232) — Facturación: interruptor que cabe y flecha para guardar la barra
 
 Pedido de Jhon, sobre la 231:
