@@ -8927,3 +8927,16 @@ model PosNegocio {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
+
+/// País que el negocio CONFIRMÓ (en /activar o en el panel). `Tenant.country`
+/// vale «CO» por defecto, así que no prueba nada por sí solo: Clubify
+/// Facturación se abre a negocios colombianos solo con esta fila.
+/// Migración: scripts/apply-facturacion-migration.cjs.
+model PaisConfirmado {
+  tenantId     String   @id
+  /// ISO alfa-2, igual que Tenant.country.
+  country      String
+  /// 'activar' | 'panel'
+  origen       String
+  confirmadoEl DateTime @default(now())
+}

@@ -1546,6 +1546,20 @@ export class AuthService {
       ip,
     });
 
+    // El país que eligió en /activar queda CONFIRMADO: es lo que abre Clubify
+    // Facturación a los negocios colombianos (`facturacion/acceso-facturacion.ts`).
+    // Fuera de la transacción y tolerante: si la tabla no está migrada, el alta
+    // de un cliente que ya pagó no puede caerse por esto.
+    if (dto.country && /^[A-Za-z]{2}$/.test(dto.country)) {
+      try {
+        await this.prisma.paisConfirmado.create({
+          data: { tenantId: tenant.id, country: dto.country.toUpperCase(), origen: 'activar' },
+        });
+      } catch (e) {
+        this.logger.warn(`No se guardó el país confirmado de ${tenant.id}: ${(e as Error).message}`);
+      }
+    }
+
     // Atribución: si el cliente vino con un código de referido (link
     // /ref/<slug> o tipeado), lo resolvemos para crear el ReferralUse.
     // Lookup tolerante — no falla el signup si el código no existe.

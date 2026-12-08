@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "generate-icons": "node scripts/generate-icons.mjs",
+    "pos:empaquetar": "node scripts/empaquetar-prototipo-pos.cjs",
     "pruebas:lienzo": "node scripts/pruebas-lienzo-workflows.mjs",
     "pruebas:sede": "node scripts/pruebas-sede-del-pedido.mjs",
     "pruebas:oficina": "node scripts/pruebas-pedido-en-oficina.mjs",

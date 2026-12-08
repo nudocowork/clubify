@@ -343,6 +343,15 @@ if (OBJETIVO === 'backend') {
   }
   fs.cpSync(enlaceOrigen, enlaceDestino, { recursive: true });
 
+  // Clubify Facturación: el prototipo del POS de Jhon (`pos-prototipo/`, en la
+  // raíz) se empaqueta dentro del frontend, porque Vercel solo sube
+  // `frontend/`. No va a `public/`: lo entrega una ruta que exige el pase del
+  // piloto. En git el módulo va vacío; aquí se llena con lo último de Jhon.
+  execSync(
+    `node scripts/empaquetar-prototipo-pos.cjs "${path.join(COPIA, 'pos-prototipo')}"`,
+    { stdio: 'inherit', cwd: path.join(COPIA, 'frontend') },
+  );
+
   // ── Sesión de Vercel aislada ─────────────────────────────────────────────
   //
   // En esta máquina conviven DOS cuentas de Vercel (montiieljaviier y

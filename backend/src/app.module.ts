@@ -84,6 +84,7 @@ import { AcademyModule } from './academy/academy.module';
 import { MarketingModule } from './marketing/marketing.module';
 import { VigilanciaModule } from './vigilancia/vigilancia.module';
 import { PosModule } from './pos/pos.module';
+import { FacturacionModule } from './facturacion/facturacion.module';
 
 @Module({
   imports: [
@@ -181,6 +182,7 @@ import { PosModule } from './pos/pos.module';
     MarketingModule,
     VigilanciaModule,
     PosModule,
+    FacturacionModule,
   ],
   providers: [
     // Sin esto, `ThrottlerModule.forRoot()` y los `@Throttle({...})` por

@@ -20,6 +20,7 @@ import { useBranding } from '@/lib/useBranding';
 import { panelBrandCss } from '@/lib/panel-brand-theme';
 import { SECCIONES_ADMIN } from '@/lib/secciones-admin';
 import { EVENTO_PENDIENTES_POR_ASIGNAR } from '@/lib/pendientes-por-asignar';
+import { SelectorDeProducto } from '@/components/SelectorDeProducto';
 import { paginaPermitida, primeraPaginaPermitida } from '@/lib/permisos-de-equipo';
 import {
   getCategoryBySlug,
@@ -1502,6 +1503,14 @@ export default function AppShell({
           ✕
         </button>
       </div>
+
+      {/* Clubify Fidelización ↔ Facturación. Solo se pinta si el backend dice
+          que este negocio la ve (piloto: Nudo Session); para el resto, nada. */}
+      {variant === 'app' && (
+        <div className="px-1.5 pb-3">
+          <SelectorDeProducto />
+        </div>
+      )}
 
       {/* Switcher de subcuentas — solo super admin */}
       {variant === 'admin' && (

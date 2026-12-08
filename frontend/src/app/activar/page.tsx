@@ -8,7 +8,8 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 import { Icon } from '@/components/Icon';
 import { useAuthBrand, BrandMark, BrandAuthTheme } from '@/components/AuthBrand';
 import { RefCapture } from '@/components/RefCapture';
-import { PhoneInput, PAISES, paisDelTelefono, telefonoConIndicativo } from '@/components/PhoneInput';
+import { PhoneInput, paisDelTelefono, telefonoConIndicativo } from '@/components/PhoneInput';
+import { SelectorDePais, paisesEnEspanol } from '@/components/SelectorDePais';
 import {
   BUSINESS_CATEGORIES,
   DEFAULT_CATEGORY_SLUG,
@@ -152,7 +153,7 @@ function ActivarInner() {
           // El país del pago preselecciona el del negocio; lo puede cambiar.
           country:
             f.country ||
-            (PAISES.some((p) => p.code === d.buyerCountry) ? (d.buyerCountry as string) : ''),
+            (paisesEnEspanol().some((p) => p.code === d.buyerCountry) ? (d.buyerCountry as string) : ''),
         }));
         if (d.periodicity) {
           const map: Record<string, PlanPeriodId> = {
@@ -545,6 +546,18 @@ function ActivarInner() {
                 />
               </div>
               <div>
+                {/* Obligatorio: queda como país CONFIRMADO del negocio, que es lo
+                    que abre Clubify Facturación a los negocios de Colombia. */}
+                <label className="label" htmlFor="pais-negocio">
+                  ¿En qué país se encuentra tu negocio?
+                </label>
+                <SelectorDePais
+                  id="pais-negocio"
+                  value={form.country}
+                  onChange={(iso) => setForm((f) => ({ ...f, country: iso }))}
+                />
+              </div>
+              <div>
                 <label className="label">Email (el que usaste al pagar)</label>
                 <input
                   className="input"
@@ -559,26 +572,6 @@ function ActivarInner() {
                   Importante: debe ser el mismo correo del pago para activar al
                   instante.
                 </div>
-              </div>
-              <div>
-                <label className="label">País del negocio</label>
-                <select
-                  className="input"
-                  value={form.country}
-                  onChange={(e) => setForm({ ...form, country: e.target.value })}
-                  required
-                >
-                  <option value="" disabled>
-                    Elige el país
-                  </option>
-                  {[...PAISES]
-                    .sort((a, b) => a.name.localeCompare(b.name, 'es'))
-                    .map((p) => (
-                      <option key={p.code} value={p.code}>
-                        {p.flag} {p.name}
-                      </option>
-                    ))}
-                </select>
               </div>
               <div>
                 <label className="label">WhatsApp del negocio (opcional)</label>
