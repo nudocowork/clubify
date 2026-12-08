@@ -8,6 +8,28 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (235) — Equipo: dos roles por persona, Fidelización y Facturación
+
+Decisión de Jhon: los roles del POS se asignan en **Equipo**, no en el asistente del POS. Cada persona tiene dos apartados:
+
+- **Fidelización:** su rol de siempre (`User.role`).
+- **Facturación:** Sin acceso / Mesero / Administrador / Gerente.
+
+Son los mismos usuarios de Clubify; no se crea ninguno.
+
+- **Base:** tabla nueva `PosUsuario` (tenantId, userId, rol), con FK a Tenant y User en cascada.
+  - Sin fila = sin acceso al POS.
+  - El dueño siempre es gerente y no lleva fila (no se le puede bajar).
+  - Migración aditiva `scripts/apply-pos-usuario-migration.cjs`. **Hay que correrla ANTES del backend.** El modo automático no me dejó correrla.
+- **Backend** (`facturacion/roles-facturacion.ts`, `facturacion.service.ts`):
+  - `GET /facturacion/equipo` (dueño): `{ disponible, miembros: [{ userId, rol, fijo }] }`.
+  - `PUT /facturacion/equipo/:userId { rol | null }` (dueño).
+  - Solo con Facturación activa y solo con miembros del propio negocio.
+  - Sin la tabla migrada: lista a todos sin acceso y no rompe nada más.
+- **Equipo** (`app/app/staff/page.tsx`): si el negocio tiene Facturación, cada fila muestra los dos apartados lado a lado, con el punto de color de cada producto. Al invitar también se elige el «Rol en Facturación». Sin Facturación, la página queda igual que antes.
+- **Verificado:** tsc (back y front), vitest de facturación (27, incluidos 10 de roles: dueño fijo, otro negocio, rol inventado, sin Facturación), eslint.
+- **Falta:** que el POS lea estos roles (hoy su equipo sale del asistente de alta guardado en el navegador). También el PIN de caja.
+
 ## 2026-12-08 (234) — Interruptor real de Clubify Facturación por negocio (Master Admin, solo Colombia)
 
 Regla de Jhon (ESPECIFICACION §13): Facturación se activa A MANO sobre la MISMA cuenta de Fidelización, solo para Colombia. Nunca se crea otro negocio, usuario ni cliente.

@@ -9,6 +9,23 @@ import { SECCIONES_DEL_EQUIPO } from '@/lib/permisos-de-equipo';
 
 type Rol = 'TENANT_OWNER' | 'TENANT_STAFF' | 'TENANT_ORDERS' | 'TENANT_CUSTOM';
 
+// Rol en Clubify Facturación (Jhon, 2026-12-08): en Equipo cada persona tiene
+// dos roles, uno por producto. El de Fidelización es `role`; este vive en
+// `PosUsuario` y solo existe si el negocio tiene Facturación activada.
+type RolFacturacion = 'mesero' | 'administrador' | 'gerente';
+const ROLES_FACTURACION: Array<{ valor: RolFacturacion | ''; nombre: string; detalle: string }> = [
+  { valor: '', nombre: 'Sin acceso', detalle: 'No entra al POS' },
+  { valor: 'mesero', nombre: 'Mesero', detalle: 'Toma pedidos y atiende mesas' },
+  { valor: 'administrador', nombre: 'Administrador', detalle: 'Caja, ventas, productos e inventario' },
+  { valor: 'gerente', nombre: 'Gerente', detalle: 'Todo, incluida la configuración' },
+];
+const nombreRolFacturacion = (r: RolFacturacion | null) =>
+  ROLES_FACTURACION.find((x) => x.valor === (r ?? ''))?.nombre ?? 'Sin acceso';
+type EquipoFacturacion = {
+  disponible: boolean;
+  miembros: Array<{ userId: string; rol: RolFacturacion | null; fijo: boolean }>;
+};
+
 /** Nombres de las secciones marcadas, en el orden del catálogo. */
 function nombresDeSecciones(permisos: string[] | undefined) {
   return SECCIONES_DEL_EQUIPO.filter((x) => permisos?.includes(x.clave)).map((x) => x.nombre);
@@ -104,6 +121,91 @@ function initials(name: string) {
     .toUpperCase();
 }
 
+type Traductor = ReturnType<typeof useTranslations>;
+
+function nombreRolFidelizacion(role: Rol, t: Traductor) {
+  return role === 'TENANT_OWNER'
+    ? t('roleOwner')
+    : role === 'TENANT_ORDERS'
+      ? 'Solo pedidos'
+      : role === 'TENANT_CUSTOM'
+        ? 'Personalizado'
+        : t('roleStaff');
+}
+
+function SelectorRolFidelizacion({ u, t, onChange }: { u: Staff; t: Traductor; onChange: (r: Rol) => void }) {
+  return (
+    <select className="input text-xs py-1 max-w-[160px]" value={u.role} onChange={(e) => onChange(e.target.value as Rol)}>
+      <option value="TENANT_STAFF">{t('roleStaff')}</option>
+      <option value="TENANT_OWNER">{t('roleOwner')}</option>
+      <option value="TENANT_ORDERS">Solo pedidos</option>
+      <option value="TENANT_CUSTOM">Personalizado</option>
+    </select>
+  );
+}
+
+/**
+ * Los dos roles de una persona, uno por producto. Solo se pinta si el negocio
+ * tiene Clubify Facturación activada; si no, la fila queda como siempre.
+ */
+function ApartadosDeRol({
+  u,
+  editable,
+  t,
+  rolFacturacion,
+  onRolFidelizacion,
+  onRolFacturacion,
+}: {
+  u: Staff;
+  editable: boolean;
+  t: Traductor;
+  rolFacturacion: RolFacturacion | null;
+  onRolFidelizacion: (r: Rol) => void;
+  onRolFacturacion: (r: RolFacturacion | '') => void;
+}) {
+  const esDueno = u.role === 'TENANT_OWNER';
+  const cabecera = (nombre: string, punto: string) => (
+    <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-mute mb-1.5">
+      <span aria-hidden className="rounded-full" style={{ width: 7, height: 7, background: punto }} />
+      {nombre}
+    </div>
+  );
+  return (
+    <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2 border-t border-line2 pt-3">
+      <div className="rounded-lg bg-bg2 px-3 py-2">
+        {cabecera('Fidelización', '#E0559A')}
+        {editable ? (
+          <SelectorRolFidelizacion u={u} t={t} onChange={onRolFidelizacion} />
+        ) : (
+          <span className={`badge ${esDueno ? 'badge-info' : 'badge-mute'}`}>{nombreRolFidelizacion(u.role, t)}</span>
+        )}
+      </div>
+      <div className="rounded-lg bg-bg2 px-3 py-2">
+        {cabecera('Facturación', '#4CC764')}
+        {editable && !esDueno ? (
+          <select
+            className="input text-xs py-1 max-w-[160px]"
+            value={rolFacturacion ?? ''}
+            onChange={(e) => onRolFacturacion(e.target.value as RolFacturacion | '')}
+            title={ROLES_FACTURACION.find((r) => r.valor === (rolFacturacion ?? ''))?.detalle}
+          >
+            {ROLES_FACTURACION.map((r) => (
+              <option key={r.valor} value={r.valor}>
+                {r.nombre}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className={`badge ${rolFacturacion ? 'badge-ok' : 'badge-mute'}`}>
+            {nombreRolFacturacion(rolFacturacion)}
+            {esDueno ? ' · siempre' : ''}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function StaffPage() {
   const t = useTranslations('app_staff');
   const tc = useTranslations('common');
@@ -119,7 +221,9 @@ export default function StaffPage() {
     role: 'TENANT_STAFF' as Rol,
     locationId: '' as string,
     permisos: [] as string[],
+    rolFacturacion: '' as RolFacturacion | '',
   });
+  const [fact, setFact] = useState<EquipoFacturacion | null>(null);
   // Miembro personalizado cuyas secciones se están editando, y el borrador.
   const [editando, setEditando] = useState<{ id: string; permisos: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -139,6 +243,9 @@ export default function StaffPage() {
       setList(staff);
       setLocations(locs.filter((l) => l.isActive));
       setMetrics(m);
+      // Si Facturación no está activa (o el backend aún no lo trae), no hay
+      // apartado de Facturación y la página queda como siempre.
+      setFact(await api<EquipoFacturacion>('/facturacion/equipo').catch(() => null));
     } catch (e: any) {
       toast(e.message || t('errLoading'), 'error');
     }
@@ -181,9 +288,15 @@ export default function StaffPage() {
         method: 'POST',
         body: JSON.stringify(body),
       });
+      if (fact?.disponible && form.rolFacturacion && form.role !== 'TENANT_OWNER') {
+        await api(`/facturacion/equipo/${r.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ rol: form.rolFacturacion }),
+        }).catch(() => toast('El miembro se creó, pero no se pudo asignar su rol de Facturación.', 'error'));
+      }
       setTempCred({ email: r.email, tempPassword: r.tempPassword });
       setShowInvite(false);
-      setForm({ fullName: '', email: '', phone: '', role: 'TENANT_STAFF', locationId: '', permisos: [] });
+      setForm({ fullName: '', email: '', phone: '', role: 'TENANT_STAFF', locationId: '', permisos: [], rolFacturacion: '' });
       await load();
     } catch (e: any) {
       setErr(e.message);
@@ -222,6 +335,21 @@ export default function StaffPage() {
       await load();
     } catch (e: any) {
       toast(e.message || t('errChangeRole'), 'error');
+    }
+  }
+
+  async function cambiarRolFacturacion(u: Staff, rol: RolFacturacion | '') {
+    try {
+      await api(`/facturacion/equipo/${u.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ rol: rol || null }),
+      });
+      setFact((f) =>
+        f ? { ...f, miembros: f.miembros.map((m) => (m.userId === u.id ? { ...m, rol: rol || null } : m)) } : f,
+      );
+      toast(`Rol en Facturación: ${nombreRolFacturacion(rol || null)}`, 'success');
+    } catch (e: any) {
+      toast(e.message || 'No se pudo cambiar el rol de Facturación.', 'error');
     }
   }
 
@@ -338,7 +466,7 @@ export default function StaffPage() {
               />
             </label>
             <label className="block">
-              <span className="label">{t('role')}</span>
+              <span className="label">{fact?.disponible ? 'Rol en Fidelización' : t('role')}</span>
               <select
                 className="input"
                 value={form.role}
@@ -352,6 +480,26 @@ export default function StaffPage() {
                 <option value="TENANT_CUSTOM">Personalizado — solo las secciones que marques</option>
               </select>
             </label>
+            {fact?.disponible && (
+              <label className="block">
+                <span className="label">Rol en Facturación</span>
+                <select
+                  className="input"
+                  value={form.role === 'TENANT_OWNER' ? 'gerente' : form.rolFacturacion}
+                  disabled={form.role === 'TENANT_OWNER'}
+                  onChange={(e) => setForm({ ...form, rolFacturacion: e.target.value as RolFacturacion | '' })}
+                >
+                  {ROLES_FACTURACION.map((r) => (
+                    <option key={r.valor} value={r.valor}>
+                      {r.nombre} — {r.detalle}
+                    </option>
+                  ))}
+                </select>
+                {form.role === 'TENANT_OWNER' && (
+                  <div className="text-[11px] text-mute mt-1">Un dueño siempre es gerente en Facturación.</div>
+                )}
+              </label>
+            )}
             <label className="block">
               <span className="label">{t('assignedLocationOptional')}</span>
               <select
@@ -489,19 +637,15 @@ export default function StaffPage() {
               )}
             </div>
             <div className="flex items-center gap-2 flex-wrap">
-              <span
-                className={`badge ${
-                  u.role === 'TENANT_OWNER' ? 'badge-info' : 'badge-mute'
-                }`}
-              >
-                {u.role === 'TENANT_OWNER'
-                  ? t('roleOwner')
-                  : u.role === 'TENANT_ORDERS'
-                    ? 'Solo pedidos'
-                    : u.role === 'TENANT_CUSTOM'
-                      ? 'Personalizado'
-                      : t('roleStaff')}
-              </span>
+              {!fact?.disponible && (
+                <span
+                  className={`badge ${
+                    u.role === 'TENANT_OWNER' ? 'badge-info' : 'badge-mute'
+                  }`}
+                >
+                  {nombreRolFidelizacion(u.role, t)}
+                </span>
+              )}
               <span
                 className={`badge ${u.isActive ? 'badge-ok' : 'badge-mute'}`}
               >
@@ -509,18 +653,9 @@ export default function StaffPage() {
               </span>
               {isOwner && u.id !== me?.id && (
                 <>
-                  <select
-                    className="input text-xs py-1 max-w-[140px]"
-                    value={u.role}
-                    onChange={(e) =>
-                      changeRole(u, e.target.value as any)
-                    }
-                  >
-                    <option value="TENANT_STAFF">{t('roleStaff')}</option>
-                    <option value="TENANT_OWNER">{t('roleOwner')}</option>
-                    <option value="TENANT_ORDERS">Solo pedidos</option>
-                    <option value="TENANT_CUSTOM">Personalizado</option>
-                  </select>
+                  {!fact?.disponible && (
+                    <SelectorRolFidelizacion u={u} t={t} onChange={(r) => changeRole(u, r)} />
+                  )}
                   {u.role === 'TENANT_CUSTOM' && editando?.id !== u.id && (
                     <button
                       className="btn-link text-xs"
@@ -565,6 +700,16 @@ export default function StaffPage() {
                 </>
               )}
             </div>
+            {fact?.disponible && (
+              <ApartadosDeRol
+                u={u}
+                editable={isOwner && u.id !== me?.id}
+                t={t}
+                rolFacturacion={fact.miembros.find((m) => m.userId === u.id)?.rol ?? null}
+                onRolFidelizacion={(r) => changeRole(u, r)}
+                onRolFacturacion={(r) => cambiarRolFacturacion(u, r)}
+              />
+            )}
             {editando?.id === u.id && (
               <div className="w-full border-t border-line2 pt-3">
                 <div className="label mb-2">Secciones que verá {u.fullName}</div>

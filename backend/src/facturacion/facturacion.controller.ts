@@ -1,5 +1,6 @@
-import { Body, Controller, ForbiddenException, Get, Post, Query } from '@nestjs/common';
-import { Matches } from 'class-validator';
+import { Body, Controller, ForbiddenException, Get, Param, Post, Put, Query } from '@nestjs/common';
+import { IsIn, IsOptional, Matches } from 'class-validator';
+import { ROLES_FACTURACION } from './roles-facturacion';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser, AuthUser } from '../common/decorators/current-user.decorator';
@@ -7,6 +8,11 @@ import { FacturacionService } from './facturacion.service';
 
 class PaisDto {
   @Matches(/^[A-Za-z]{2}$/) country!: string;
+}
+
+class RolDto {
+  /** null = sin acceso al POS. */
+  @IsOptional() @IsIn([...ROLES_FACTURACION, null]) rol!: string | null;
 }
 
 /**
@@ -37,6 +43,20 @@ export class FacturacionController {
   @Roles('TENANT_OWNER', 'TENANT_STAFF', 'SUPER_ADMIN')
   pase(@CurrentUser() user: AuthUser) {
     return this.svc.emitirPase(this.tid(user));
+  }
+
+  /** Equipo → apartado Facturación: el rol de cada miembro en el POS. */
+  @Get('equipo')
+  @Roles('TENANT_OWNER', 'SUPER_ADMIN')
+  equipo(@CurrentUser() user: AuthUser) {
+    return this.svc.equipo(this.tid(user));
+  }
+
+  /** Solo el dueño asigna roles (igual que el rol de Fidelización). */
+  @Put('equipo/:userId')
+  @Roles('TENANT_OWNER', 'SUPER_ADMIN')
+  asignarRol(@CurrentUser() user: AuthUser, @Param('userId') userId: string, @Body() body: RolDto) {
+    return this.svc.asignarRol(this.tid(user), userId, body.rol ?? null);
   }
 
   /**

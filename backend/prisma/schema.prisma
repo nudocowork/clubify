@@ -8960,7 +8960,24 @@ model PaisConfirmado {
   tenantId     String   @id
   /// ISO alfa-2, igual que Tenant.country.
   country      String
-  /// 'activar' | 'panel'
+  /// 'activar' | 'panel' | 'admin' (Master Admin al encender Facturación)
   origen       String
   confirmadoEl DateTime @default(now())
+}
+
+/// Rol de cada miembro del equipo en Clubify Facturación. El de Fidelización
+/// es `User.role`; este lo asigna el dueño en Equipo. Sin fila = sin acceso al
+/// POS. El dueño (TENANT_OWNER) es siempre gerente y no lleva fila.
+/// FK a Tenant y User (ON DELETE CASCADE) en la migración, no aquí, para no
+/// tocar el modelo User. Migración: scripts/apply-pos-usuario-migration.cjs.
+model PosUsuario {
+  tenantId  String
+  userId    String
+  /// 'mesero' | 'administrador' | 'gerente'
+  rol       String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([tenantId, userId])
+  @@index([userId])
 }
