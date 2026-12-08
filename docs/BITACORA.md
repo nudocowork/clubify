@@ -8,6 +8,16 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (229) — WhatsApp a un cliente sin tarjeta abre con la invitación a registrarse
+
+**Commiteado y empujado; falta desplegar el FRONTEND.** Pedido de Javier: en la ficha de un cliente sin tarjeta, el botón WhatsApp debe abrir con un mensaje que lo invite a completar el registro de su tarjeta de sellos.
+
+- **Dónde:** `app/app/customers/[id]/page.tsx`, función `enlaceWhatsApp`.
+- **Cuándo sale el mensaje:** si el cliente no tiene ningún pase ACTIVE, el chat abre con el texto: saludo con su primer nombre, el nombre del negocio y el enlace `/c/<tarjeta>`. Si tiene tarjeta, abre vacío como antes.
+- **Qué tarjeta se usa:** la activa con más clientes del negocio.
+- **Dominio del enlace:** el de SU marca (`whiteLabel.appDomain` o `domain`); si no tiene, el del panel.
+- WhatsApp solo deja el texto escrito: el negocio puede cambiarlo antes de enviar.
+
 ## 2026-12-08 (228) — Gastos operativos: la tabla sigue el mes elegido; cada gasto cuenta desde su mes
 
 **Pedido de Javier:** «si estoy en noviembre solo me deben aparecer los valores de noviembre; la única forma de abrir diciembre es entrar a diciembre». Además, borrar todos los registros y empezar de cero.

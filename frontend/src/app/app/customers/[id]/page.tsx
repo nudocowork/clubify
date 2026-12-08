@@ -101,6 +101,31 @@ type Customer = {
   orders: Order[];
 };
 
+/**
+ * WhatsApp al cliente. Si NO tiene tarjeta activa, el chat abre con un mensaje
+ * que lo invita a completar el registro de su tarjeta de sellos (pedido de
+ * Javier, 2026-12-08): es el caso típico de quien empezó y no terminó. Con
+ * tarjeta, el chat abre vacío como siempre. El negocio puede editar el texto
+ * antes de enviarlo: WhatsApp solo lo deja escrito.
+ */
+function enlaceWhatsApp(
+  c: Customer,
+  inv: { negocio: string; enlace: string | null },
+): string {
+  const base = `https://wa.me/${(c.phone ?? '').replace(/\D/g, '')}`;
+  const sinTarjeta = !c.passes?.some((p) => p.status === 'ACTIVE');
+  if (!sinTarjeta || !inv.enlace) return base;
+  const nombre = c.fullName?.trim().split(/\s+/)[0] ?? '';
+  const desde = inv.negocio ? ` de ${inv.negocio}` : '';
+  const msg =
+    `¡Hola${nombre ? ` ${nombre}` : ''}! 👋 Te escribimos${desde}.\n\n` +
+    'Vimos que aún no terminas el registro de tu tarjeta de sellos. ' +
+    'Complétalo aquí y empieza a sumar sellos en cada visita para ganar tus premios:\n' +
+    `${inv.enlace}\n\n` +
+    '¡Te esperamos!';
+  return `${base}?text=${encodeURIComponent(msg)}`;
+}
+
 const PAYMENT_LABEL: Record<string, string> = {
   PAID: 'Pagado',
   PENDING: 'Pendiente',
@@ -1372,6 +1397,13 @@ export default function CustomerDetail() {
   });
   const [tenantCountry, setTenantCountry] = useState<string | undefined>();
   const [deleting, setDeleting] = useState(false);
+  // Para el mensaje de WhatsApp a un cliente SIN tarjeta: nombre del negocio y
+  // enlace de registro de su tarjeta principal, en el dominio de SU marca (un
+  // negocio de marca blanca no puede mandar un enlace de soyclubify.com).
+  const [invitacion, setInvitacion] = useState<{ negocio: string; enlace: string | null }>({
+    negocio: '',
+    enlace: null,
+  });
 
   useEffect(() => {
     setSellosDeTarjeta(null);
@@ -1389,13 +1421,33 @@ export default function CustomerDetail() {
     try {
       setC(await api<Customer>(`/customers/${id}`));
       // Cargar moneda del tenant en paralelo (no bloquea si falla).
-      api<{ currency?: string; currencySymbol?: string | null; country?: string }>('/tenants/me')
+      api<{
+        currency?: string;
+        currencySymbol?: string | null;
+        country?: string;
+        brandName?: string;
+        whiteLabel?: { appDomain?: string | null; domain?: string | null } | null;
+      }>('/tenants/me')
         .then((t) => {
           setTenantMoney({
             currency: t.currency ?? 'COP',
             currencySymbol: t.currencySymbol ?? null,
           });
           setTenantCountry(t.country || undefined);
+          const host = t.whiteLabel?.appDomain || t.whiteLabel?.domain || null;
+          const origen = host ? `https://${host}` : window.location.origin;
+          api<Array<{ id: string; isActive?: boolean; _count?: { passes?: number } }>>('/cards')
+            .then((cards) => {
+              // La tarjeta principal: la activa con más clientes.
+              const principal = (Array.isArray(cards) ? cards : [])
+                .filter((k) => k.isActive !== false)
+                .sort((a, b) => (b._count?.passes ?? 0) - (a._count?.passes ?? 0))[0];
+              setInvitacion({
+                negocio: t.brandName ?? '',
+                enlace: principal ? `${origen}/c/${principal.id}` : null,
+              });
+            })
+            .catch(() => setInvitacion({ negocio: t.brandName ?? '', enlace: null }));
         })
         .catch(() => null);
     } catch (e: any) {
@@ -1462,7 +1514,7 @@ export default function CustomerDetail() {
           {c.phone && (
             <a
               className="btn-primary"
-              href={`https://wa.me/${c.phone.replace(/\D/g, '')}`}
+              href={enlaceWhatsApp(c, invitacion)}
               target="_blank"
               rel="noreferrer"
             >
