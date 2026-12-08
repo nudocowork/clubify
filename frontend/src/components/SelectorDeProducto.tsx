@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 
@@ -20,123 +20,101 @@ export function consultarAccesoFacturacion(refrescar = false): Promise<AccesoFac
   return enCurso;
 }
 
-const PRODUCTOS = [
-  {
-    id: 'fidelizacion',
-    nombre: 'Clubify Fidelización',
-    detalle: 'Tarjetas de sellos, premios y clientes',
-    href: '/app',
-    color: 'bg-pink-500',
-    icono: '♡',
-  },
-  {
-    id: 'facturacion',
-    nombre: 'Clubify Facturación',
-    detalle: 'Mesas, caja, inventario y factura DIAN',
-    href: '/app/facturacion',
-    color: 'bg-brand',
-    icono: '▤',
-  },
-] as const;
-
-/**
- * «Cambiar de producto», junto al nombre del negocio en el menú del panel.
- *
- * Solo se pinta si el backend dice que Facturación es visible para este
- * negocio (en el piloto: solo Nudo Session). Para los demás no aparece nada y
- * el menú queda igual que antes. Esconderlo aquí es cosmético: el candado de
- * verdad está en el backend y en la ruta que entrega el POS.
- */
-export function SelectorDeProducto({ tema = 'oscuro' }: { tema?: 'oscuro' | 'claro' }) {
+/** El acceso a Facturación de este negocio (null mientras llega o si falla). */
+export function useAccesoFacturacion(consultar = true): AccesoFacturacion | null {
   const [acceso, setAcceso] = useState<AccesoFacturacion | null>(null);
-  const [abierto, setAbierto] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const pathname = usePathname() ?? '';
-  const router = useRouter();
-
   useEffect(() => {
+    if (!consultar) return;
     let vivo = true;
     consultarAccesoFacturacion().then((a) => vivo && setAcceso(a));
     return () => {
       vivo = false;
     };
-  }, []);
+  }, [consultar]);
+  return acceso;
+}
+
+const PRODUCTOS = [
+  { id: 'fidelizacion', nombre: 'Fidelización', href: '/app', punto: '#E0559A' },
+  { id: 'facturacion', nombre: 'Facturación', href: '/app/facturacion', punto: '#4CC764' },
+] as const;
+
+/**
+ * Interruptor de dos botones Fidelización | Facturación, debajo del nombre del
+ * negocio (opción 1 de Jhon, artefacto HH3cb2bpZ7Gx5Jp7drNpKG). Reemplaza la
+ * tarjeta «PRODUCTO … ⇅»: los dos productos siempre a la vista, un toque cambia.
+ *
+ * Solo se pinta si el backend dice que Facturación es visible para este negocio
+ * (en el piloto: solo Nudo Session). Para los demás no aparece nada y el menú
+ * queda como siempre. Esconderlo aquí es cosmético: el candado de verdad está en
+ * el backend y en la ruta que entrega el POS.
+ *
+ * Un producto NO contratado se ve apagado y, al tocarlo, dice «No contratado» en
+ * vez de cambiar. Hoy Fidelización lo tienen todos; Facturación cuenta como
+ * contratada si el backend la permite o solo le falta confirmar el país (eso lo
+ * resuelve su propia pantalla).
+ */
+export function SelectorDeProducto() {
+  const acceso = useAccesoFacturacion();
+  const pathname = usePathname() ?? '';
+  const router = useRouter();
+  const [aviso, setAviso] = useState<string | null>(null);
 
   useEffect(() => {
-    function fuera(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setAbierto(false);
-    }
-    document.addEventListener('mousedown', fuera);
-    return () => document.removeEventListener('mousedown', fuera);
-  }, []);
+    if (!aviso) return;
+    const t = setTimeout(() => setAviso(null), 2200);
+    return () => clearTimeout(t);
+  }, [aviso]);
 
   if (!acceso?.visible) return null;
 
-  const activo = pathname.startsWith('/app/facturacion') ? PRODUCTOS[1] : PRODUCTOS[0];
-  const oscuro = tema === 'oscuro';
+  const activo = pathname.startsWith('/app/facturacion') ? 'facturacion' : 'fidelizacion';
+  const contratado = (id: string) =>
+    id === 'fidelizacion' ? true : acceso.permitido || acceso.pedirPais;
 
   return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setAbierto((v) => !v)}
-        aria-haspopup="menu"
-        aria-expanded={abierto}
-        className={`w-full flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition ${
-          oscuro ? 'bg-white/5 hover:bg-white/10 text-sidebar-ink' : 'hover:bg-white/10 text-white'
-        }`}
+    <div>
+      <div
+        role="group"
+        aria-label="Producto"
+        className="grid grid-cols-2 gap-1 p-1 rounded-[11px]"
+        style={{ background: '#1A2B22' }}
       >
-        <span className={`w-7 h-7 flex-none rounded-lg grid place-items-center text-white text-sm ${activo.color}`}>
-          {activo.icono}
-        </span>
-        <span className="flex-1 min-w-0">
-          <span className="block text-[10px] uppercase tracking-wider opacity-60">Producto</span>
-          <span className="block text-sm font-semibold truncate">{activo.nombre}</span>
-        </span>
-        <span className="text-xs opacity-60" aria-hidden>
-          ⇅
-        </span>
-      </button>
-
-      {abierto && (
-        <div
-          role="menu"
-          className="absolute z-50 left-0 mt-1.5 w-[280px] rounded-xl bg-white text-ink border border-line shadow-xl p-2"
-        >
-          <div className="px-2 pt-1 pb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-mute">
-            Cambiar de producto
-          </div>
-          {PRODUCTOS.map((p) => {
-            const esActivo = p.id === activo.id;
-            const sinPais = p.id === 'facturacion' && !acceso.permitido;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setAbierto(false);
-                  if (!esActivo) router.push(p.href);
-                }}
-                className={`w-full flex items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition ${
-                  esActivo ? 'bg-brand-soft' : 'hover:bg-bg2'
-                }`}
-              >
-                <span className={`w-9 h-9 flex-none rounded-lg grid place-items-center text-white ${p.color}`}>
-                  {p.icono}
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-sm font-bold">{p.nombre}</span>
-                  <span className="block text-xs text-mute">
-                    {sinPais ? 'Confirma el país de tu negocio para activarla' : p.detalle}
-                  </span>
-                </span>
-                {esActivo && <span className="text-brand-700 font-bold">✓</span>}
-              </button>
-            );
-          })}
-        </div>
-      )}
+        {PRODUCTOS.map((p) => {
+          const esActivo = p.id === activo;
+          const ok = contratado(p.id);
+          return (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={esActivo}
+              aria-disabled={!ok}
+              title={ok ? `Clubify ${p.nombre}` : 'No contratado'}
+              onClick={() => {
+                if (!ok) {
+                  setAviso(p.id);
+                  return;
+                }
+                if (!esActivo) router.push(p.href);
+              }}
+              className="flex items-center justify-center gap-[7px] rounded-lg text-[13.5px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4CC764]"
+              style={{
+                padding: '9px 6px',
+                background: esActivo ? '#FFFFFF' : 'transparent',
+                color: esActivo ? '#14201A' : '#8EA197',
+                opacity: ok ? 1 : 0.45,
+              }}
+            >
+              <span
+                aria-hidden
+                className="flex-none rounded-full"
+                style={{ width: 8, height: 8, background: p.punto }}
+              />
+              {aviso === p.id ? 'No contratado' : p.nombre}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

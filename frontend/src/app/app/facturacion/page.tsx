@@ -70,26 +70,42 @@ export default function FacturacionPage() {
 }
 
 /**
- * El POS ocupa toda la ventana: trae su propio menú, y dentro del marco del
- * panel quedaban dos menús uno dentro del otro. Arriba, una barra fina con el
- * selector de producto para volver a Fidelización.
+ * El POS ocupa la ventana salvo la barra lateral: en computador queda a la
+ * vista el encabezado del negocio con el interruptor Fidelización | Facturación
+ * (AppShell esconde ahí el menú de Fidelización, porque el POS trae el suyo y
+ * dos menús juntos confundían). En el celular, donde la barra lateral es un
+ * cajón, arriba va una barra con el nombre del negocio y el interruptor.
  */
 function PosPantallaCompleta({ pase, error }: { pase: string | null; error: string | null }) {
   const [cargado, setCargado] = useState(false);
+  const [negocio, setNegocio] = useState<string | null>(null);
   useEffect(() => {
     const antes = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    api<{ brandName?: string }>('/tenants/me')
+      .then((t) => setNegocio(t?.brandName ?? null))
+      .catch(() => {});
     return () => {
       document.body.style.overflow = antes;
     };
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col bg-sidebar-bg">
-      <div className="flex-none flex items-center justify-between gap-3 px-3 py-1.5 text-sidebar-ink text-sm">
-        <div className="w-[260px] max-w-[60vw]">
+    <div className="fixed inset-0 lg:left-[240px] z-[100] flex flex-col bg-sidebar-bg">
+      <div className="lg:hidden flex-none flex items-center gap-3 px-3 py-2 text-sm">
+        <div className="flex-1 min-w-0">
+          <div className="truncate text-[15px] font-extrabold leading-tight" style={{ color: '#F1F5F3' }}>
+            {negocio ?? ' '}
+          </div>
+          <div className="text-[12.5px]" style={{ color: '#8EA197' }}>
+            Panel de control
+          </div>
+        </div>
+        <div className="w-[230px] max-w-[60vw] flex-none">
           <SelectorDeProducto />
         </div>
+      </div>
+      <div className="flex-none hidden lg:flex justify-end px-3 py-1.5">
         <span className="text-[11px] font-semibold rounded-full px-2.5 py-1 bg-warn-soft text-warn-ink whitespace-nowrap">
           Piloto · datos de ejemplo
         </span>

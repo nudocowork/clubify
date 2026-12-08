@@ -8,6 +8,23 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (230) — Selector de producto → interruptor de dos botones (opción 1 de Jhon)
+
+**Commiteado y empujado; falta desplegar el FRONTEND.** Referencia visual: artefacto `HH3cb2bpZ7Gx5Jp7drNpKG`, opción 1.
+
+- **Antes:** tarjeta «PRODUCTO / Clubify Fidelización ⇅» con un menú desplegable.
+- **Ahora** (`components/SelectorDeProducto.tsx`): interruptor de 2 columnas «• Fidelización | • Facturación».
+  - Contenedor: fondo #1A2B22, radio 11, padding 4, gap 4.
+  - Botón: 13.5px/600 y padding 9×6. El activo va con fondo blanco y texto #14201A; el inactivo, con texto #8EA197.
+  - Puntos de 8px: Fidelización #E0559A, Facturación #4CC764.
+  - Un toque cambia de producto, con la misma navegación de antes.
+- **Encabezado:** con interruptor, logo 44×44 (radio 11, fondo blanco), nombre 15px/800 #F1F5F3 y «Panel de control» 12.5px #8EA197. Sin interruptor (los negocios fuera del piloto), el menú queda exactamente igual.
+- **En Facturación el encabezado ya no desaparece:**
+  - En computador, el POS deja visible la barra lateral, que solo muestra el encabezado, el interruptor y la cuenta; el menú de Fidelización se esconde porque el POS trae el suyo.
+  - En el celular, una barra arriba con el nombre del negocio y el interruptor.
+- **«No contratado»:** un producto no contratado se ve con opacidad .45 y al tocarlo dice «No contratado» en vez de cambiar. Hoy no hay una marca de contratación por negocio en Master Admin: Fidelización cuenta como contratada siempre, y Facturación si el backend la permite o solo falta el país. Si se quiere que Master Admin lo decida, falta construirlo; la tabla `PosNegocio` de la 220 sirve para eso.
+- **Verificado:** tsc y eslint. NO verificado en el navegador.
+
 ## 2026-12-08 (229) — WhatsApp a un cliente sin tarjeta abre con la invitación a registrarse
 
 **Commiteado y empujado; falta desplegar el FRONTEND.** Pedido de Javier: en la ficha de un cliente sin tarjeta, el botón WhatsApp debe abrir con un mensaje que lo invite a completar el registro de su tarjeta de sellos.

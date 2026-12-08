@@ -20,7 +20,7 @@ import { useBranding } from '@/lib/useBranding';
 import { panelBrandCss } from '@/lib/panel-brand-theme';
 import { SECCIONES_ADMIN } from '@/lib/secciones-admin';
 import { EVENTO_PENDIENTES_POR_ASIGNAR } from '@/lib/pendientes-por-asignar';
-import { SelectorDeProducto } from '@/components/SelectorDeProducto';
+import { SelectorDeProducto, useAccesoFacturacion } from '@/components/SelectorDeProducto';
 import { paginaPermitida, primeraPaginaPermitida } from '@/lib/permisos-de-equipo';
 import {
   getCategoryBySlug,
@@ -161,6 +161,10 @@ export default function AppShell({
   const router = useRouter();
   const pathname = usePathname();
   const branding = useBranding();
+  // Interruptor Fidelización | Facturación: solo en el panel del negocio y solo
+  // si el backend dice que este negocio ve Facturación (piloto: Nudo Session).
+  const accesoFacturacion = useAccesoFacturacion(variant === 'app');
+  const conInterruptor = variant === 'app' && !!accesoFacturacion?.visible;
   // PDF 1254: último locale de negocio aplicado (para no re-sincronizar el
   // mismo, pero SÍ cuando se cambia de negocio dentro del mismo mount).
   const lastSyncedLocaleRef = useRef<string | null>(null);
@@ -1484,16 +1488,32 @@ export default function AppShell({
   const sidebar = (
     <aside className="bg-sidebar-bg text-sidebar-ink p-4 flex flex-col gap-1.5 h-full w-[260px] lg:w-[240px] flex-none">
       <div className="flex items-center gap-3 px-1.5 pt-2 pb-4">
-        {renderBrandMark(42)}
+        {/* Con el interruptor de producto el encabezado va con las medidas del
+            diseño de Jhon (opción 1); sin él, como siempre. */}
+        {conInterruptor ? (
+          <span className="flex-none overflow-hidden bg-white" style={{ width: 44, height: 44, borderRadius: 11 }}>
+            {renderBrandMark(44)}
+          </span>
+        ) : (
+          renderBrandMark(42)
+        )}
         <div className="flex-1 min-w-0">
-          <div className="font-bold text-white text-[15px] leading-tight truncate">
+          <div
+            className={`leading-tight truncate ${conInterruptor ? 'text-[15px] font-extrabold' : 'font-bold text-white text-[15px]'}`}
+            style={conInterruptor ? { color: '#F1F5F3' } : undefined}
+          >
             {appNameLoading ? (
               <span className="inline-block h-3.5 w-28 max-w-full rounded bg-white/20 animate-pulse align-middle" />
             ) : (
               brandTitle
             )}
           </div>
-          <div className="text-[11px] text-sidebar-mute">{tNav('controlPanel')}</div>
+          <div
+            className={conInterruptor ? 'text-[12.5px]' : 'text-[11px] text-sidebar-mute'}
+            style={conInterruptor ? { color: '#8EA197' } : undefined}
+          >
+            {tNav('controlPanel')}
+          </div>
         </div>
         <button
           onClick={() => setNavOpen(false)}
@@ -1506,7 +1526,7 @@ export default function AppShell({
 
       {/* Clubify Fidelización ↔ Facturación. Solo se pinta si el backend dice
           que este negocio la ve (piloto: Nudo Session); para el resto, nada. */}
-      {variant === 'app' && (
+      {conInterruptor && (
         <div className="px-1.5 pb-3">
           <SelectorDeProducto />
         </div>
@@ -1519,6 +1539,11 @@ export default function AppShell({
         </div>
       )}
 
+      {/* En Facturación el POS trae su propio menú: aquí solo queda el
+          encabezado con el interruptor (y abajo la cuenta). */}
+      {conInterruptor && pathname?.startsWith('/app/facturacion') ? (
+        <div className="flex-1" />
+      ) : (
       <div className="flex-1 overflow-y-auto sidebar-scroll -mx-1 px-1 pr-2 overscroll-contain">
         {(() => {
           // Mantenemos una lista actualizada de nombres de sección para
@@ -1624,6 +1649,7 @@ export default function AppShell({
           );
         })}
       </div>
+      )}
 
       <div className="flex items-center gap-1.5 px-2 pt-4 pb-1 border-t border-[#172534]">
         <div className={`avatar ${avatarColor(user.email || 'X')}`}>
