@@ -8,6 +8,26 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (223) — Se quita Admin → Facturación; /activar pide el país del negocio
+
+**Commiteado y empujado, falta desplegar backend y frontend.** Sin migración.
+
+**1. Fuera el apartado Facturación** (deshace el frontend de 220-222). Javier: el POS todavía no es funcional, y su lugar será el panel interno de cada negocio, no el admin global. Se quitaron:
+- La sección del menú, la página `/admin/facturacion` y sus textos.
+- La entrada en `SECCIONES_ADMIN`.
+- La copia de `pos-prototipo/` a `public/` en `desplegar.cjs`, así el prototipo deja de quedar público en `/pos-prototipo/` después del próximo despliegue del frontend.
+
+**Se queda (no estorba):**
+- El backend `src/pos/`, con `admin/facturacion/*` y `SoloPlataformaGuard`.
+- La tabla `PosNegocio`, ya creada en producción y vacía.
+- La carpeta `pos-prototipo/` de Jhon en el repo.
+
+**2. `/activar` (alta después de pagar por Hotmart), commit `c95463ca`:**
+- Nuevo campo obligatorio **«País del negocio»**, que se guarda en `Tenant.country`. Antes todo negocio nacía en `CO`, aunque fuera de México.
+- El WhatsApp usa `PhoneInput` (bandera + indicativo). La bandera sigue al país del negocio.
+- `check-pending` devuelve `buyerCountry` (de Hotmart: `purchase.checkout_country.iso`; de Stripe: `address.country`). Con eso se preselecciona el país y se separa el indicativo que Hotmart manda pegado y sin «+» (`checkout_phone` = «573001234567», visto en producción).
+- `Tenant.timezone` sigue en Bogotá para todos: el país no la cambia todavía.
+
 ## 2026-12-08 (222) — Clubify POS a pantalla completa
 
 **Commiteado y empujado, falta desplegar el FRONTEND.** Solo frontend.
