@@ -91,7 +91,9 @@ function PosPantallaCompleta({ pase, error }: { pase: string | null; error: stri
   }, []);
 
   return (
-    <div className="fixed inset-0 lg:left-[240px] z-[100] flex flex-col bg-sidebar-bg">
+    // Con la barra guardada (AppShell marca <html data-barra-guardada>) el POS
+    // ocupa todo el ancho.
+    <div className="fixed inset-0 lg:left-[240px] lg:[html[data-barra-guardada]_&]:left-0 z-[100] flex flex-col bg-sidebar-bg">
       <div className="lg:hidden flex-none flex items-center gap-3 px-3 py-2 text-sm">
         <div className="flex-1 min-w-0">
           <div className="truncate text-[15px] font-extrabold leading-tight" style={{ color: '#F1F5F3' }}>

@@ -8,8 +8,9 @@
 //      y página activa ya resueltos por el POS) y se lo manda a la página padre,
 //      que lo pinta en la barra lateral con el estilo de Clubify;
 //   2. esconde el riel del POS solo cuando la barra lateral de Clubify está a la
-//      vista (pantallas lg, ≥1024 px). En el celular el POS conserva su barra
-//      de abajo, porque ahí la lateral de Clubify es un cajón escondido;
+//      vista (pantallas lg, ≥1024 px, y la barra no guardada con su flecha). En
+//      el celular el POS conserva su barra de abajo, porque ahí la lateral de
+//      Clubify es un cajón escondido;
 //   3. navega cuando la barra lateral se lo pide.
 // Se inyecta al servir index.html (ver la ruta del pase) para no tocar los
 // archivos de `pos-prototipo/`, que Jhon sigue editando.
@@ -31,11 +32,17 @@ export const SCRIPT_PUENTE_POS = `<script>
     'html.clubify-incrustado .shell-rx>.main{grid-column:1!important}';
   document.head.appendChild(estilo);
 
-  var ancho;
-  try { ancho = window.parent.matchMedia('(min-width: 1024px)'); } catch (e) { ancho = null; }
-  function ajustar() { raiz.classList.toggle('clubify-incrustado', !!(ancho && ancho.matches)); }
+  // Con la barra de Clubify guardada (flecha «), el POS vuelve a mostrar su
+  // riel angosto: si no, no quedaría ningún menú a la vista.
+  var ancho, raizPadre;
+  try { ancho = window.parent.matchMedia('(min-width: 1024px)'); raizPadre = window.parent.document.documentElement; } catch (e) { ancho = null; }
+  function ajustar() {
+    var guardada = !!(raizPadre && raizPadre.hasAttribute('data-barra-guardada'));
+    raiz.classList.toggle('clubify-incrustado', !!(ancho && ancho.matches) && !guardada);
+  }
   ajustar();
   if (ancho && ancho.addEventListener) ancho.addEventListener('change', ajustar);
+  if (raizPadre) new MutationObserver(ajustar).observe(raizPadre, { attributes: true, attributeFilter: ['data-barra-guardada'] });
 
   function texto(el) { return el ? (el.textContent || '').trim() : ''; }
   var ultimo = '';

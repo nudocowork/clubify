@@ -97,9 +97,11 @@ export function SelectorDeProducto() {
                 }
                 if (!esActivo) router.push(p.href);
               }}
-              className="flex items-center justify-center gap-[7px] rounded-lg text-[13.5px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4CC764]"
+              // 13.5px no cabía: «Facturación» se salía del botón en la barra de
+              // 240px. A 12.5px con menos relleno caben los dos nombres completos.
+              className="flex min-w-0 items-center justify-center gap-[6px] whitespace-nowrap rounded-lg text-[12.5px] font-semibold tracking-[-0.01em] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4CC764]"
               style={{
-                padding: '9px 6px',
+                padding: '8px 4px',
                 background: esActivo ? '#FFFFFF' : 'transparent',
                 color: esActivo ? '#14201A' : '#8EA197',
                 opacity: ok ? 1 : 0.45,
@@ -108,7 +110,7 @@ export function SelectorDeProducto() {
               <span
                 aria-hidden
                 className="flex-none rounded-full"
-                style={{ width: 8, height: 8, background: p.punto }}
+                style={{ width: 7, height: 7, background: p.punto }}
               />
               {aviso === p.id ? 'No contratado' : p.nombre}
             </button>

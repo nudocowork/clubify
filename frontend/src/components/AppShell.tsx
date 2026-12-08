@@ -176,6 +176,35 @@ export default function AppShell({
   // volver a entrar.
   const [permisos, setPermisos] = useState<string[] | null>(null);
   const [navOpen, setNavOpen] = useState(false);
+  // En Facturación la barra lateral se puede guardar con su flecha para darle
+  // todo el ancho al POS (pedido de Jhon). Solo ahí: en Fidelización el menú
+  // queda como siempre. Se recuerda en este navegador.
+  const enFacturacion = conInterruptor && !!pathname?.startsWith('/app/facturacion');
+  const [barraGuardada, setBarraGuardada] = useState(false);
+  useEffect(() => {
+    try {
+      setBarraGuardada(localStorage.getItem('clubify-facturacion-barra-guardada') === '1');
+    } catch {
+      /* sin almacenamiento: arranca desplegada */
+    }
+  }, []);
+  const guardarBarra = (v: boolean) => {
+    setBarraGuardada(v);
+    try {
+      localStorage.setItem('clubify-facturacion-barra-guardada', v ? '1' : '0');
+    } catch {
+      /* solo dura esta visita */
+    }
+  };
+  const barraOculta = enFacturacion && barraGuardada;
+  // La página de Facturación (y el POS dentro de ella) leen esta marca para
+  // ocupar el ancho que deja la barra.
+  useEffect(() => {
+    const r = document.documentElement;
+    if (barraOculta) r.setAttribute('data-barra-guardada', '');
+    else r.removeAttribute('data-barra-guardada');
+    return () => r.removeAttribute('data-barra-guardada');
+  }, [barraOculta]);
   // Hueco de la barra superior donde cada sección pinta su título y su
   // «Ver tutorial» (ver components/PanelHeader). Se guarda en estado, no en
   // ref, para que las páginas se vuelvan a pintar cuando el hueco ya existe.
@@ -1523,6 +1552,17 @@ export default function AppShell({
         >
           ✕
         </button>
+        {enFacturacion && (
+          <button
+            type="button"
+            onClick={() => guardarBarra(true)}
+            className="hidden lg:flex flex-none w-7 h-7 -mr-1 rounded-lg items-center justify-center text-sidebar-mute hover:bg-sidebar-hover hover:text-white transition"
+            title="Guardar el menú"
+            aria-label="Guardar el menú"
+          >
+            <FlechaBarra hacia="izquierda" />
+          </button>
+        )}
       </div>
 
       {/* Clubify Fidelización ↔ Facturación. Solo se pinta si el backend dice
@@ -1683,7 +1723,22 @@ export default function AppShell({
         <style dangerouslySetInnerHTML={{ __html: panelBrandCss(panelThemeColor, panelSidebarColor) }} />
       )}
       {/* Sidebar fijo en lg+, drawer overlay en mobile */}
-      <div className="hidden lg:flex fixed inset-y-0 left-0">{sidebar}</div>
+      {barraOculta ? (
+        // Barra guardada: queda solo una pestaña con la flecha para desplegarla,
+        // por encima del POS (que va en z-[100]). Abajo, donde el riel del POS
+        // no tiene botones que tapar.
+        <button
+          type="button"
+          onClick={() => guardarBarra(false)}
+          className="hidden lg:flex fixed left-0 bottom-6 z-[110] w-6 h-12 items-center justify-center rounded-r-xl bg-sidebar-bg text-sidebar-mute hover:text-white shadow-lg transition"
+          title="Desplegar el menú"
+          aria-label="Desplegar el menú"
+        >
+          <FlechaBarra hacia="derecha" />
+        </button>
+      ) : (
+        <div className="hidden lg:flex fixed inset-y-0 left-0">{sidebar}</div>
+      )}
 
       {/* Drawer mobile */}
       {navOpen && (
@@ -1816,5 +1871,25 @@ export default function AppShell({
           una pieza pendiente para este user. */}
       <LoginPopupBroadcast />
     </div>
+  );
+}
+
+/** Flecha doble («/») para guardar y desplegar la barra lateral en Facturación. */
+function FlechaBarra({ hacia }: { hacia: 'izquierda' | 'derecha' }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={hacia === 'derecha' ? { transform: 'scaleX(-1)' } : undefined}
+    >
+      <path d="M11 17l-5-5 5-5M18 17l-5-5 5-5" />
+    </svg>
   );
 }

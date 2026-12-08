@@ -8,6 +8,19 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (232) — Facturación: interruptor que cabe y flecha para guardar la barra
+
+Pedido de Jhon, sobre la 231:
+
+- **Interruptor:** «Facturación» se salía del botón en la barra de 240 px. Ahora va a 12.5px (antes 13.5), con relleno 8×4, punto de 7px y sin salto de línea; caben los dos nombres completos.
+- **Flecha « en el encabezado** (solo en Facturación y en computador): guarda la barra lateral y el POS ocupa todo el ancho.
+  - Con la barra guardada, el POS vuelve a mostrar su riel angosto de íconos, para que siempre haya un menú a la vista.
+  - Abajo a la izquierda queda una pestaña » para desplegarla de nuevo.
+  - Se recuerda en el navegador (`clubify-facturacion-barra-guardada`).
+  - Mecánica: AppShell marca `<html data-barra-guardada>`. La página de Facturación usa esa marca para `left-0`, y el puente del POS la observa para mostrar u ocultar su riel.
+- En Fidelización no cambia nada.
+- **Verificado:** tsc, eslint, la sintaxis del puente y que Tailwind genera la variante `lg:[html[data-barra-guardada]_&]:left-0`.
+
 ## 2026-12-08 (231) — Menú de Facturación en la barra lateral de Clubify, bajo el interruptor
 
 Pedido de Jhon: el menú del POS (Restaurante, Ventas, Productos, Personas, Dinero, Operación) debe ir **debajo de Fidelización | Facturación**, con secciones que se abren y cierran, adaptado al sistema de Clubify.
