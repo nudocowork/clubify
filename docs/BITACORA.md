@@ -8,6 +8,15 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (225) — Prototipo del POS de Jhon al 8-dic, fusionado a main
+
+**Fusionado y empujado; se ve en Facturación al desplegar el FRONTEND.** Sin backend ni migración.
+
+- **Qué trae:** Jhon subió `81518d50` a `feat/pos` («actualizar prototipo al 8-dic y agregar especificación»). Solo toca `pos-prototipo/`, 10 archivos: Ventas con panel de detalle, ficha del producto, ficha técnica, menú lateral nuevo, acciones del inventario y responsive, más `ESPECIFICACION.md`.
+- **Fusión:** se hizo desde esta máquina (`fcb5aa9d`), según la 219. Comprobado: no cambia nada fuera de `pos-prototipo/`.
+- **Empaquetador:** los 14 archivos que carga el `index.html` nuevo quedan dentro del paquete; no falta ninguno.
+- **Pendiente:** el prototipo sigue con datos fijos de «Nudo Coffee». Se le propuso a Javier mostrar el nombre del negocio que entra; espera su respuesta.
+
 ## 2026-12-08 (224) — Clubify Facturación en el panel del negocio: piloto solo con Nudo Session
 
 **Commiteado y empujado, SIN desplegar.** Hay migración, y va ANTES del backend.
