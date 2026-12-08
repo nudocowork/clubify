@@ -153,24 +153,27 @@
           <div class="stat"><div class="lbl">Documentos disponibles</div><div class="val num" style="color:${bajo ? 'var(--bad)' : 'var(--ink)'}">${F.disponibles.toLocaleString('es-CO')}</div><div class="delta muted">No vencen</div></div>
           <div class="stat"><div class="lbl">Consumo promedio</div><div class="val num">${F.consumoMes}</div><div class="delta muted">documentos al mes</div></div>
           <div class="stat"><div class="lbl">Te alcanzan para</div><div class="val num">${dias} días</div><div class="delta ${bajo ? 'down' : 'muted'}">${bajo ? 'Compra pronto' : 'Al ritmo actual'}</div></div></div>
-          <div class="two"><div class="card"><div class="card-head"><h3>Comprar paquete de documentos</h3><span class="pill p-mute">Precios de ejemplo</span></div><div class="card-body">
-            <p class="muted" style="margin:0 0 12px">Cada POS electrónico, factura o nota que se envía a la DIAN usa un documento. Entre más grande el paquete, más barato cada uno.</p>
-            <div class="pk-grid">${opc}</div>
-            <div class="pk-sum"><div><span class="muted">Después de la compra</span><b class="num">${(F.disponibles + n).toLocaleString('es-CO')} documentos</b><small class="muted">≈ ${Math.floor((F.disponibles + n) / (F.consumoMes / 30))} días al ritmo actual</small></div>
-              <div style="text-align:right"><span class="muted">Total a pagar</span><b class="num" style="font-size:24px">${cop(v)}</b></div></div>
-            <button class="btn btn-primary btn-block" id="pk-buy" data-perm="admin.ver" style="margin-top:12px">Comprar ${n.toLocaleString('es-CO')} documentos · ${cop(v)}</button>
-          </div></div>
-          <div class="card"><div class="card-head"><h3>Compras anteriores</h3></div><div class="table-wrap"><table class="t"><thead><tr><th>Fecha</th><th class="r">Cantidad</th><th class="r">Valor</th><th class="r">C/u</th></tr></thead><tbody>
-            ${F.historial.map(([f, q, val]) => `<tr><td>${f}</td><td class="r num">${q.toLocaleString('es-CO')}</td><td class="r num">${cop(val)}</td><td class="r num">${cop(val / q)}</td></tr>`).join('')}</tbody></table></div></div></div>`;
+          <div class="fdoc"><div class="fdoc-lbl">Documentos<br>fiscales</div><div class="fdoc-box">
+            <h3>Comprar paquetes de documentos</h3>
+            <p class="muted">Selecciona la cantidad de documentos que quieres adquirir:</p>
+            <select class="fdoc-sel" id="pk-sel" aria-label="Cantidad de documentos">${F.paquetes.map(([q]) => `<option value="${q}" ${q === pkSel ? 'selected' : ''}>${q.toLocaleString('es-CO')} documentos</option>`).join('')}</select>
+            <p class="fdoc-disp">Documentos disponibles ahora: ${F.disponibles.toLocaleString('es-CO')} documentos<br>Documentos disponibles después de la compra: ${(F.disponibles + n).toLocaleString('es-CO')} documentos</p>
+            <div class="fdoc-total"><b>Total a pagar</b><span class="num">COP ${v.toLocaleString('es-CO')}</span></div>
+            <small class="muted">${cop(Math.round(v / n * 10) / 10)} por documento · alcanzan para ≈ ${Math.floor((F.disponibles + n) / (F.consumoMes / 30))} días al ritmo actual · no vencen</small>
+          </div><div class="fdoc-pay"><button class="btn fdoc-btn" id="pk-buy" data-perm="admin.ver">Pagar</button>
+            <div class="fdoc-medios" aria-label="Medios de pago aceptados: Visa, Mastercard, American Express, PSE, Nequi y Efecty"><span class="pm-visa">VISA</span><span class="pm-mc" title="Mastercard"><i></i><i></i></span><span class="pm-amex">AMERICAN<br>EXPRESS</span><span class="pm-pse">pse</span><span class="pm-nequi">Nequi</span><span class="pm-efecty"><b>$</b>efecty</span></div></div></div>
+          <div class="card fdoc-hist"><div class="card-head"><h3>Compras anteriores</h3></div><div class="table-wrap"><table class="t"><thead><tr><th>Fecha</th><th class="r">Cantidad</th><th class="r">Valor</th><th class="r">C/u</th></tr></thead><tbody>
+            ${F.historial.map(([f, q, val]) => `<tr><td>${f}</td><td class="r num">${q.toLocaleString('es-CO')}</td><td class="r num">${cop(val)}</td><td class="r num">${cop(val / q)}</td></tr>`).join('')}</tbody></table></div></div>`;
       },
     ];
     shell('adm-fe', `${head}<div class="toolbar"><div class="tabs">${tabs.map((t, i) => `<button class="${i === feTab ? 'on' : ''}" data-fet="${i}">${t}</button>`).join('')}</div></div>${bodies[feTab]()}`, window.UI.back);
     $app.querySelectorAll('[data-fet]').forEach((b) => b.onclick = () => { feTab = +b.dataset.fet; fe(); });
     $app.querySelectorAll('[data-fe-comprar]').forEach((a) => a.onclick = (e) => { e.preventDefault(); feTab = 5; fe(); });
     $app.querySelectorAll('[data-pk]').forEach((b) => b.onclick = () => { pkSel = +b.dataset.pk; fe(); });
+    const pks = document.getElementById('pk-sel'); if (pks) pks.onchange = () => { pkSel = +pks.value; fe(); };
     const buy = document.getElementById('pk-buy'); if (buy) buy.onclick = () => {
       const [n, v] = F.paquetes.find((p) => p[0] === pkSel);
-      modal('Confirmar compra', `<p style="margin:0">Vas a comprar <b>${n.toLocaleString('es-CO')} documentos electrónicos</b> por <b>${cop(v)}</b>.</p><div class="inv-alert info">Se cobra al medio de pago registrado en tu suscripción de Clubify. Los documentos no vencen y quedan disponibles apenas se apruebe el pago.</div>`,
+      modal('Confirmar compra', `<p style="margin:0">Vas a comprar <b>${n.toLocaleString('es-CO')} documentos electrónicos</b> por <b>${cop(v)}</b>.</p><div class="inv-alert info">Pagas con tarjeta, PSE, Nequi o Efecty en la pasarela de pagos. Los documentos no vencen y quedan disponibles apenas se apruebe el pago.</div>`,
         '<button class="btn btn-primary" id="pk-ok">Pagar ' + cop(v) + '</button>');
       document.getElementById('pk-ok').onclick = () => {
         F.disponibles += n; F.historial.unshift([new Date().toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: '2-digit' }), n, v]);
