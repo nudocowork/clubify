@@ -21,6 +21,8 @@
   const slug = (t) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + Date.now().toString(36);
 
   function seed() {
+    // Negocio nuevo: arranca sin inventario, solo con las categorías que eligió en su alta.
+    if (window.PERFIL) return { ingredientes: [], productos: [], recetas: [], mov: [], categorias: [...(window.PERFIL.categorias || [])], fichas: [] };
     return {
       ingredientes: [
         { id: 'harina', cod: 'HDT', nombre: 'Harina de trigo', base: 'g', stock: 0, min: 1000, costo: 4 },

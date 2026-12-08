@@ -5,29 +5,27 @@
   const KEY = 'clubify2-auto-v1', MKEY = 'clubify2-master-v1';
 
   // ---------- Master Admin (plataforma) ----------
-  const masterSeed = () => ({
-    negocios: [
-      { id: 'nudo', nombre: 'Nudo Coffee', ciudad: 'Medellín', plan: 'Pro', fidelizacion: true, facturacion: true, automatizaciones: true, wa: '+57 300 412 8890', mensajes: 214 },
-      { id: 'tostado', nombre: 'Café Tostado SAS', ciudad: 'Bogotá', plan: 'Avanzado', fidelizacion: true, facturacion: true, automatizaciones: false, wa: '', mensajes: 0 },
-      { id: 'pizza70', nombre: 'Pizzería La 70', ciudad: 'Medellín', plan: 'Pro', fidelizacion: true, facturacion: false, automatizaciones: true, wa: '+57 315 880 1122', mensajes: 96 },
-      { id: 'heladeria', nombre: 'Heladería Polo', ciudad: 'Cali', plan: 'Inicial', fidelizacion: true, facturacion: true, automatizaciones: false, wa: '', mensajes: 0 },
-    ],
-  });
+  const masterSeed = window.masterSeed;
   let M;
   try { M = JSON.parse(localStorage.getItem(MKEY)) || masterSeed(); } catch (e) { M = masterSeed(); }
+  // Guardados viejos: se completan con el país, la cuenta y los clientes de Fidelización; se quitan los que no venían de Fidelización.
+  { const base = masterSeed().negocios; M.negocios = M.negocios.filter((n) => base.some((x) => x.id === n.id)); base.forEach((x) => { const n = M.negocios.find((y) => y.id === x.id); if (!n) M.negocios.push(x); else ['pais', 'cuenta', 'usuarios', 'clientes'].forEach((k) => { if (n[k] === undefined) n[k] = x[k]; }); }); }
+  // Por ahora Facturación solo existe en Colombia.
+  const PAISES_FACT = ['Colombia'];
+  M.negocios.forEach((n) => { if (!PAISES_FACT.includes(n.pais)) n.facturacion = false; });
   const saveM = () => { try { localStorage.setItem(MKEY, JSON.stringify(M)); } catch (e) { /* memoria */ } };
-  const activo = () => !!M.negocios.find((n) => n.id === 'nudo').automatizaciones;
+  const activo = () => !!(M.negocios.find((n) => n.id === window.NEGOCIO_ID) || {}).automatizaciones;
 
   // ---------- Estado del negocio ----------
   const seed = () => ({
-    numeros: [
+    numeros: window.PERFIL ? [{ id: 'n1', nombre: `${window.PERFIL.gerente.nombre} (gerente)`, numero: window.PERFIL.gerente.cel || '' }] : [
       { id: 'n1', nombre: 'Jhon Arias (dueño)', numero: '+57 300 412 8890' },
       { id: 'n2', nombre: 'Sofía Mejía (compras)', numero: '+57 311 208 4471' },
     ],
     reglas: {
       mesa: { on: true, minutos: 60, interna: true, wa: true, a: ['n1'] },
-      stock: { on: true, interna: true, wa: true, a: ['n2'] },
-      reporte: { on: true, hora: '21:00', wa: true, a: ['n1', 'n2'] },
+      stock: { on: true, interna: true, wa: true, a: [window.PERFIL ? 'n1' : 'n2'] },
+      reporte: { on: true, hora: '21:00', wa: true, a: window.PERFIL ? ['n1'] : ['n1', 'n2'] },
       cierre: { on: true, wa: true, a: ['n1'] },
     },
     avisos: [],
@@ -263,26 +261,43 @@ ${r.top.length ? `🏆 Top meseros hoy: ${r.top.map((t, i) => `${i + 1}. ${t.nom
   }
 
   // ---------- Master Admin de Clubify ----------
+  // Estado del arranque de Facturación de cada negocio y cómo entrar a él.
+  const arranque = (n) => {
+    if (!n.facturacion) return `<span class="muted">${PAISES_FACT.includes(n.pais) ? 'Sin activar' : 'No disponible'}</span>`;
+    const ok = window.ALTA.configurado(n.id), act = n.id === window.NEGOCIO_ID;
+    return `<div class="ms-arr">${ok ? '<span class="pill p-ok">Configurada</span>' : '<span class="pill p-warn">Sin configurar</span>'}${act ? '<small class="muted">Abierto ahora</small>' : ''}
+      <button class="btn btn-sm ${ok ? '' : 'btn-primary'}" data-entrar="${n.id}">${ok ? 'Entrar' : 'Configurar'}</button>${ok && n.id !== 'nudo' ? `<button class="btn btn-sm btn-ghost" data-reiniciar="${n.id}">Reiniciar</button>` : ''}</div>`;
+  };
+  const entrar = (id, alta) => window.irNegocio(id, alta ? '#/alta' : '#/f/salon');
   function master() {
     const { $app, toast, ic } = window.C;
-    const mods = [['fidelizacion', 'Fidelización'], ['facturacion', 'Facturación'], ['automatizaciones', 'Automatizaciones de WhatsApp']];
+    const mods = [['fidelizacion', 'Fidelización'], ['facturacion', 'Facturación'], ['automatizaciones', 'Automatizaciones']];
     $app.innerHTML = `<header class="topbar-simple master-top"><div style="display:flex;align-items:center;gap:12px"><span class="master-badge">Master Admin</span><b>Clubify · equipo interno</b></div><a class="btn" href="#/inicio">Volver al negocio</a></header>
       <main class="chooser" style="max-width:1180px">
         <h1>Negocios y servicios contratados</h1>
-        <p>Enciende o apaga cada servicio según lo que el negocio compró. Al apagar <b>Automatizaciones de WhatsApp</b>, el negocio deja de recibir avisos y ve la sección como "No contratado".</p>
-        <div class="card"><div class="table-wrap"><table class="t"><thead><tr><th>Negocio</th><th>Plan</th>${mods.map(([, t]) => `<th style="text-align:center">${t}</th>`).join('')}<th>WhatsApp conectado</th><th class="r">Mensajes este mes</th></tr></thead><tbody>
-        ${M.negocios.map((n) => `<tr><td><b>${n.nombre}</b><div class="muted" style="font-size:12px">${n.ciudad}</div></td><td><span class="pill p-mute">${n.plan}</span></td>
-          ${mods.map(([k]) => `<td style="text-align:center"><button class="sw ${n[k] ? 'on' : ''}" data-m="${n.id}|${k}" aria-label="${k} de ${n.nombre}"></button></td>`).join('')}
-          <td>${n.wa ? `<span class="pill p-ok">${n.wa}</span>` : '<span class="muted">Sin conectar</span>'}</td><td class="r num">${n.automatizaciones ? n.mensajes : '—'}</td></tr>`).join('')}
+        <p>Son las mismas cuentas de Clubify Fidelización. <b>Facturación</b> se activa a mano sobre esa misma cuenta (no se crea otro negocio, ni usuarios, ni clientes) y por ahora solo para negocios en Colombia. Al apagar <b>Automatizaciones de WhatsApp</b>, el negocio deja de recibir avisos.</p>
+        <div class="card"><div class="table-wrap"><table class="t"><thead><tr><th>Negocio</th><th>País</th><th>Plan</th>${mods.map(([, t]) => `<th style="text-align:center">${t}</th>`).join('')}<th>WhatsApp</th><th class="r">Mensajes</th><th style="min-width:150px">Arranque</th></tr></thead><tbody>
+        ${M.negocios.map((n) => `<tr><td><b>${n.nombre}</b><div class="muted" style="font-size:12px">${n.ciudad}</div></td><td>${n.pais || '—'}</td><td><span class="pill p-mute">${n.plan}</span></td>
+          ${mods.map(([k]) => k === 'facturacion' && !PAISES_FACT.includes(n.pais) ? `<td style="text-align:center"><button class="sw" disabled aria-label="Facturación no disponible en ${n.pais}" title="Por ahora solo en Colombia"></button><div class="muted" style="font-size:11px">Solo Colombia</div></td>` : `<td style="text-align:center"><button class="sw ${n[k] ? 'on' : ''}" data-m="${n.id}|${k}" aria-label="${k} de ${n.nombre}"></button></td>`).join('')}
+          <td>${n.wa ? `<span class="pill p-ok">${n.wa}</span>` : '<span class="muted">Sin conectar</span>'}</td><td class="r num">${n.automatizaciones ? n.mensajes : '—'}</td><td>${arranque(n)}</td></tr>`).join('')}
         </tbody></table></div></div>
         <p class="muted" style="margin-top:12px">Este panel lo ve solo el equipo de Clubify, no los negocios.</p>
         ${docsMargen()}
       </main><span class="proto-tag">PROTOTIPO VISUAL</span>`;
     const mb = document.getElementById('mg-bolsa'); if (mb) mb.onchange = () => { bolsa = +mb.value; master(); };
+    $app.querySelectorAll('[data-entrar]').forEach((b) => (b.onclick = () => entrar(b.dataset.entrar, !window.ALTA.configurado(b.dataset.entrar))));
+    $app.querySelectorAll('[data-reiniciar]').forEach((b) => (b.onclick = () => {
+      const id = b.dataset.reiniciar, n = M.negocios.find((x) => x.id === id);
+      window.ROL.autorizar({ titulo: `¿Empezar ${n.nombre} desde cero?`, detalle: 'Se borran sus mesas, ventas, inventario, usuarios y configuración de Facturación, y se abre otra vez el asistente.', boton: 'Sí, empezar de nuevo', peligro: true }, () => {
+        ['perfil', 'inventario-v4', 'roles-v7', 'auto-v1', 'alta-borrador', 'guia-abierta', 'fijados', 'plegados'].forEach((k) => window.lsRaw.del(`clubify2-${id}::${k}`));
+        entrar(id, true);
+      });
+    }));
     $app.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => {
       const [id, k] = b.dataset.m.split('|'), n = M.negocios.find((x) => x.id === id);
+      if (k === 'facturacion' && !PAISES_FACT.includes(n.pais)) return toast('Clubify Facturación por ahora solo está disponible en Colombia');
       n[k] = !n[k]; saveM(); master();
-      toast(`${n.nombre}: ${mods.find((m) => m[0] === k)[1]} ${n[k] ? 'activado' : 'desactivado'}`);
+      toast(k === 'facturacion' && n[k] ? `${n.nombre}: Facturación activada en su misma cuenta. Al entrar, el negocio la configura.` : `${n.nombre}: ${mods.find((m) => m[0] === k)[1]} ${n[k] ? 'activado' : 'desactivado'}`);
     }));
   }
 

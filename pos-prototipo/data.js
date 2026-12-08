@@ -226,3 +226,23 @@ window.DATA = {
     },
   },
 };
+
+// ---------- Cuentas de Clubify (las de Fidelización), para el Master Admin ----------
+// Los negocios son las cuentas de Clubify Fidelización. Facturación no crea negocios, usuarios ni
+// clientes: se enciende a mano sobre la misma cuenta y solo para negocios en Colombia (por ahora).
+// "cuenta" y "clientes" son lo que el negocio ya tiene en Fidelización.
+window.masterSeed = () => ({
+  negocios: [
+    { id: 'nudo', nombre: 'Nudo Coffee', pais: 'Colombia', ciudad: 'Medellín', plan: 'Pro', fidelizacion: true, facturacion: true, automatizaciones: true, wa: '+57 300 412 8890', mensajes: 214 },
+    { id: 'gloriosa', nombre: 'La Gloriosa', pais: 'Colombia', ciudad: 'Medellín', plan: 'Pro', fidelizacion: true, facturacion: false, automatizaciones: false, wa: '', mensajes: 0,
+      cuenta: { nombre: 'Valentina', apellidos: 'Restrepo', correo: 'valentina@lagloriosa.co', cel: '304 778 1290', tel: '604 322 1188', dir: 'Cra 43A # 10-15' },
+      usuarios: [{ nombre: 'Mateo Uribe', correo: 'mateo@lagloriosa.co' }, { nombre: 'Daniela Cano', correo: 'daniela@lagloriosa.co' }],
+      clientes: [{ nombre: 'Julián Arango', tel: '300 555 1201', compras: 12, sellos: 7, seg: 'Fiel' }, { nombre: 'Mariana Vélez', tel: '311 448 9087', compras: 5, sellos: 5, seg: 'Habitual' }, { nombre: 'Santiago Ríos', tel: '320 117 4432', compras: 2, sellos: 2, seg: 'Nuevo' }] },
+    { id: 'tostado', nombre: 'Café Tostado SAS', pais: 'Colombia', ciudad: 'Bogotá', plan: 'Avanzado', fidelizacion: true, facturacion: false, automatizaciones: false, wa: '', mensajes: 0,
+      cuenta: { nombre: 'Felipe', apellidos: 'Duarte', correo: 'felipe@cafetostado.co', cel: '310 902 4411', tel: '', dir: 'Calle 85 # 12-30' }, usuarios: [], clientes: [] },
+    { id: 'pizza70', nombre: 'Pizzería La 70', pais: 'Colombia', ciudad: 'Medellín', plan: 'Pro', fidelizacion: true, facturacion: false, automatizaciones: true, wa: '+57 315 880 1122', mensajes: 96,
+      cuenta: { nombre: 'Carolina', apellidos: 'Mesa', correo: 'caro@pizzeria70.co', cel: '315 880 1122', tel: '', dir: 'Cra 70 # 45-10' }, usuarios: [], clientes: [] },
+    { id: 'andino', nombre: 'Café Andino', pais: 'Ecuador', ciudad: 'Quito', plan: 'Inicial', fidelizacion: true, facturacion: false, automatizaciones: false, wa: '', mensajes: 0, cuenta: { nombre: 'Andrés', apellidos: 'Paredes', correo: 'andres@cafeandino.ec', cel: '099 812 3344' }, usuarios: [], clientes: [] },
+    { id: 'tacos', nombre: 'Tacos El Güero', pais: 'México', ciudad: 'Guadalajara', plan: 'Pro', fidelizacion: true, facturacion: false, automatizaciones: false, wa: '', mensajes: 0, cuenta: { nombre: 'Rodrigo', apellidos: 'Salas', correo: 'rodrigo@elguero.mx', cel: '33 1234 5678' }, usuarios: [], clientes: [] },
+  ],
+});
