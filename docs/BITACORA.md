@@ -8,6 +8,48 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (224) — Clubify Facturación en el panel del negocio: piloto solo con Nudo Session
+
+**Commiteado y empujado, SIN desplegar.** Hay migración, y va ANTES del backend.
+
+Pedido de Javier: selector «Cambiar de producto» (Fidelización ↔ Facturación) junto al nombre del negocio. Facturación será para negocios de Colombia; **por ahora solo la ve Nudo Session**. La especificación del POS de Jhon es el artefacto `claude.ai/artifact/Yam8r3p45PtszU6KULxFqh`. El POS real (MATIAS/DIAN, mesas, caja) **no está construido**: hoy Facturación abre el prototipo de Jhon, con datos de ejemplo.
+
+**Regla de acceso** (`backend/src/facturacion/acceso-facturacion.ts`, aplicada en el servidor):
+- **Piloto:** solo Nudo Session (`0fa98aa8-cd75-49a2-903b-114d584b53c1`, `demo-clubify`, país CO verificado en producción), y solo mientras su país registrado sea CO. Ningún otro negocio la ve, tampoco los colombianos.
+- **Lanzamiento oficial:** `Setting facturacion.lanzamientoOficial`, **APAGADO**. Se enciende solo cuando Jhon lo autorice, con `node scripts/facturacion-lanzamiento.cjs encender --si-jhon-lo-autorizo` (con el `railway run` de siempre delante). Encendido, entran los negocios con país **CO confirmado**.
+- **País confirmado:** tabla aparte `PaisConfirmado`. `Tenant.country` vale «CO» por defecto (116 negocios figuran en CO), así que no prueba nada por sí solo.
+  - Se confirma en `/activar` o en el panel.
+  - Un negocio sin confirmar conserva Fidelización y, con el lanzamiento encendido, se le pide el país antes de abrir Facturación.
+  - La migración NO confirma a nadie.
+
+**El candado de servidor:**
+- `GET /facturacion/acceso` y `POST /facturacion/pase` responden según la regla.
+- El POS ya no va en `public/`: `frontend/scripts/empaquetar-prototipo-pos.cjs` lo mete en `src/lib/facturacion/prototipo-pos.generado.ts`.
+  - En git ese archivo va VACÍO; `desplegar.cjs frontend` lo llena con lo último de `pos-prototipo/`.
+  - En local se llena con `npm run pos:empaquetar`.
+- Lo sirve `/app/facturacion/pos/[pase]/…` solo con un pase firmado (HMAC con `QR_HMAC_SECRET`, 8 h). En cada archivo se vuelve a verificar contra la regla, con un minuto de recuerdo.
+- Sin pase válido responde 403.
+
+**`/activar`:**
+- El país va debajo de «Nombre del negocio»: «¿En qué país se encuentra tu negocio?», obligatorio, todos los países en español (`Intl.DisplayNames`), orden alfabético, con buscador.
+- Se guarda en `Tenant.country` + `PaisConfirmado` (origen `activar`). Lo de `PaisConfirmado` va fuera de la transacción y no rompe el alta si la tabla falta.
+
+**Selector:** `components/SelectorDeProducto.tsx`, en el menú del panel. Solo se pinta si `/facturacion/acceso` dice `visible`. En Facturación el POS ocupa la pantalla, con el mismo selector arriba para volver.
+
+**Verificado:**
+- 19 tests (`src/facturacion`):
+  - Nudo Session entra; otro colombiano, uno de otro país y uno sin país quedan fuera en el piloto.
+  - Con el lanzamiento simulado solo entran los colombianos.
+  - El pase no sirve con la firma alterada, ni vencido, ni si se retira el acceso.
+- Empaquetador probado con los 14 archivos del prototipo.
+
+**NO verificado:** el recorrido en el navegador con la sesión de Nudo Session. Hay que hacerlo después de desplegar.
+
+**Para desplegar, en este orden:**
+1. `cd backend` + `railway run … node scripts/apply-facturacion-migration.cjs`.
+2. `node scripts/desplegar.cjs backend`.
+3. `node scripts/desplegar.cjs frontend`.
+
 ## 2026-12-08 (223) — Se quita Admin → Facturación; /activar pide el país del negocio
 
 **Commiteado y empujado, falta desplegar backend y frontend.** Sin migración.
