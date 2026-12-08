@@ -235,17 +235,20 @@ export default function StaffPage() {
 
   async function load() {
     try {
-      const [staff, locs, m] = await Promise.all([
+      // El rol de Facturación va en paralelo con lo demás: pedido al final,
+      // los apartados aparecían varios segundos después que la lista.
+      // Si Facturación no está activa (o falla), no hay apartados y la página
+      // queda como siempre.
+      const [staff, locs, m, f] = await Promise.all([
         api<Staff[]>('/tenants/me/staff'),
         api<Location[]>('/locations').catch(() => []),
         api<StaffMetrics>('/tenants/me/staff/metrics').catch(() => null),
+        api<EquipoFacturacion>('/facturacion/equipo').catch(() => null),
       ]);
       setList(staff);
       setLocations(locs.filter((l) => l.isActive));
       setMetrics(m);
-      // Si Facturación no está activa (o el backend aún no lo trae), no hay
-      // apartado de Facturación y la página queda como siempre.
-      setFact(await api<EquipoFacturacion>('/facturacion/equipo').catch(() => null));
+      setFact(f);
     } catch (e: any) {
       toast(e.message || t('errLoading'), 'error');
     }
