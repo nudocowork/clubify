@@ -43,7 +43,11 @@ export default function FacturacionPage() {
     cargar();
   }, [cargar]);
 
-  if (acceso === 'cargando') return <div className="pulse-soft h-48 w-full" />;
+  // Mientras el backend contesta se pinta YA la pantalla completa del POS (vacía,
+  // con «Abriendo…»). Antes salía el cuadro gris dentro del panel de
+  // Fidelización y, al llegar la respuesta, saltaba a pantalla completa: al
+  // recargar se veían dos pantallas distintas, una tras otra.
+  if (acceso === 'cargando') return <PosPantallaCompleta pase={null} error={null} />;
 
   if (acceso?.pedirPais) return <ConfirmarPais onListo={() => cargar(true)} />;
 
@@ -71,6 +75,7 @@ export default function FacturacionPage() {
  * selector de producto para volver a Fidelización.
  */
 function PosPantallaCompleta({ pase, error }: { pase: string | null; error: string | null }) {
+  const [cargado, setCargado] = useState(false);
   useEffect(() => {
     const antes = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -91,14 +96,26 @@ function PosPantallaCompleta({ pase, error }: { pase: string | null; error: stri
       </div>
       {error ? (
         <div className="flex-1 grid place-items-center bg-bg p-6 text-center text-sm text-bad-ink">{error}</div>
-      ) : !pase ? (
-        <div className="flex-1 bg-bg" />
       ) : (
-        <iframe
-          src={`/app/facturacion/pos/${encodeURIComponent(pase)}/index.html?como=gerente#/f/salon`}
-          title="Clubify Facturación"
-          className="flex-1 w-full border-0 bg-white"
-        />
+        <div className="relative flex-1 bg-bg">
+          {(!pase || !cargado) && (
+            <div className="absolute inset-0 grid place-items-center text-sm text-mute">
+              Abriendo Clubify Facturación…
+            </div>
+          )}
+          {pase && (
+            // Oculto hasta que termina de cargar: así no se ve el marco en blanco
+            // ni el POS armándose a pedazos.
+            <iframe
+              src={`/app/facturacion/pos/${encodeURIComponent(pase)}/index.html?como=gerente#/f/salon`}
+              title="Clubify Facturación"
+              onLoad={() => setCargado(true)}
+              className={`absolute inset-0 h-full w-full border-0 bg-white transition-opacity duration-200 ${
+                cargado ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          )}
+        </div>
       )}
     </div>
   );

@@ -8,6 +8,15 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (226) — Facturación: sin parpadeo al recargar
+
+**Commiteado y empujado; se ve al desplegar el FRONTEND.** Sin backend.
+
+- **Bug (reportado por Javier):** al recargar `/app/facturacion` se veía primero el panel de Fidelización con un cuadro gris y luego saltaba al POS en pantalla completa.
+- **Causa:** mientras `/facturacion/acceso` contestaba, la página pintaba el esqueleto dentro del panel; la pantalla completa solo aparecía después.
+- **Arreglo** (`frontend/src/app/app/facturacion/page.tsx`): la pantalla completa sale desde el primer instante con «Abriendo Clubify Facturación…». El marco del POS queda oculto hasta su `onLoad`, para no ver el blanco ni el POS armándose.
+- **NO verificado en el navegador:** se mira después del despliegue.
+
 ## 2026-12-08 (225) — Prototipo del POS de Jhon al 8-dic, fusionado a main
 
 **Fusionado y empujado; se ve en Facturación al desplegar el FRONTEND.** Sin backend ni migración.
