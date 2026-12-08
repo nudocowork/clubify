@@ -988,6 +988,7 @@ model Tenant {
   templates               MessageTemplate[]
   storefront              Storefront?
   menuBookSections        MenuBookSection[]
+  menuBooks               MenuBook[]
   infoLinks               InfoLink[]
   events                  Event[]
   reviewFeedbacks         ReviewFeedback[]
@@ -3494,10 +3495,33 @@ enum MenuLayout {
 // qué layout usar en /app/storefront → menuLayout. Si vuelve a CLASSIC
 // las secciones flipbook quedan persistidas pero no se renderizan.
 
+// Libros ADICIONALES de un negocio (2026-12-08, pedido de Pepper Gourmet:
+// «3 menús libro, cada uno con su link»). El libro de siempre NO tiene fila
+// aquí: sus secciones van con `bookId = null`, igual que `menuId = null` es la
+// carta principal. Así ningún negocio cambia si no crea un libro extra, y los
+// QR ya impresos (`/book/<slug>`) siguen apuntando a lo mismo.
+// Enlace de un libro extra: `/book/<slug>?libro=<MenuBook.slug>`.
+model MenuBook {
+  id        String            @id @default(uuid())
+  tenantId  String
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  slug      String
+  sortOrder Int               @default(0)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  sections  MenuBookSection[]
+
+  @@unique([tenantId, slug])
+}
+
 model MenuBookSection {
   id                String   @id @default(uuid())
   tenantId          String
   tenant            Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  // null = el libro principal. Borrar un libro extra se lleva sus secciones.
+  bookId            String?
+  book              MenuBook? @relation(fields: [bookId], references: [id], onDelete: Cascade)
   title             String
   // Orden visual. Más bajo aparece primero en la navegación superior y
   // las páginas se concatenan en este orden.

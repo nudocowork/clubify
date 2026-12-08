@@ -477,6 +477,18 @@ export class TenantDuplicatorService {
 
     // MenuBook (libro flipbook) + páginas.
     await this.safeStep(steps, 'Copiar menú libro', async () => {
+      // Los libros extra primero: sin ellos, sus secciones caerían todas en
+      // el libro principal de la copia.
+      const libroMap = new Map<string, string>();
+      const libros = await this.prisma.menuBook.findMany({
+        where: { tenantId: opts.sourceTenantId },
+      });
+      for (const b of libros) {
+        const nuevo = await this.prisma.menuBook.create({
+          data: { tenantId: newTenantId, name: b.name, slug: b.slug, sortOrder: b.sortOrder },
+        });
+        libroMap.set(b.id, nuevo.id);
+      }
       const sections = await this.prisma.menuBookSection.findMany({
         where: { tenantId: opts.sourceTenantId },
         include: { pages: true },
@@ -488,6 +500,7 @@ export class TenantDuplicatorService {
         await this.prisma.menuBookSection.create({
           data: {
             tenantId: newTenantId,
+            bookId: s.bookId ? libroMap.get(s.bookId) ?? null : null,
             title: s.title,
             sortOrder: s.sortOrder,
             isActive: s.isActive,

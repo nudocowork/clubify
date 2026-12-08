@@ -417,7 +417,13 @@ export class PublicMenuController {
   @Public()
   @Header('Cache-Control', PUBLIC_CACHE)
   @Get(':slug/menu-book')
-  async menuBook(@Param('slug') slug: string) {
+  async menuBook(
+    @Param('slug') slug: string,
+    // Libro extra del enlace (`/book/<slug>?libro=<slug del libro>`). Si no
+    // existe —lo borraron, o el QR es viejo— se sirve el principal, no una
+    // pantalla vacía: un QR impreso tiene que seguir llevando a algo.
+    @Query('libro') libroRaw?: string,
+  ) {
     const t = await this.prisma.tenant.findUnique({
       where: { slug },
       select: {
@@ -448,8 +454,14 @@ export class PublicMenuController {
     if (!t || t.status === 'SUSPENDED') {
       throw new NotFoundException('Negocio no disponible');
     }
+    const libro = libroRaw?.trim()
+      ? await this.prisma.menuBook.findUnique({
+          where: { tenantId_slug: { tenantId: t.id, slug: libroRaw.trim().toLowerCase() } },
+          select: { id: true, name: true, slug: true },
+        })
+      : null;
     const sections = await this.prisma.menuBookSection.findMany({
-      where: { tenantId: t.id, isActive: true },
+      where: { tenantId: t.id, isActive: true, bookId: libro?.id ?? null },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       include: {
         pages: {
@@ -484,6 +496,8 @@ export class PublicMenuController {
       // #29: el viewer usa esto para swipe horizontal o vertical.
       direction: sf?.bookMenuDirection === 'VERTICAL' ? 'VERTICAL' : 'HORIZONTAL',
       bookPopup,
+      // null = el libro principal.
+      libro: libro ? { name: libro.name, slug: libro.slug } : null,
       sections: sections.map((s) => ({
         id: s.id,
         title: s.title,

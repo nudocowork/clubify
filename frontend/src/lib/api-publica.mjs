@@ -90,11 +90,15 @@ export function urlDelMenu(slug, { locale, mode, sede, oficina, fresco } = {}) {
 /**
  * El menú libro: `GET /api/public/m/:slug/menu-book`.
  *
+ * `libro`: slug de un libro EXTRA (`/book/<slug>?libro=<…>`). Sin él, el
+ * principal, con la misma dirección de siempre (y su misma entrada de caché).
+ *
  * @param {string} slug
+ * @param {{ libro?: string | null }} [opciones]
  * @returns {string}
  */
-export function urlDelLibro(slug) {
-  return `/api/public/m/${seg(slug)}/menu-book`;
+export function urlDelLibro(slug, { libro } = {}) {
+  return `/api/public/m/${seg(slug)}/menu-book${consulta([['libro', libro]])}`;
 }
 
 /**

@@ -179,6 +179,10 @@ class PagePatchBody {
   popupImageCaption?: string | null;
 }
 
+class BookBody {
+  @IsString() @MaxLength(60) name!: string;
+}
+
 class ReorderBody {
   @IsArray() @IsString({ each: true }) ids!: string[];
 }
@@ -193,9 +197,47 @@ class ReorderBody {
 export class MenuBookController {
   constructor(private svc: MenuBookService) {}
 
+  // `?bookId=` elige el libro; sin él, el principal (lo de siempre).
   @Get()
-  list(@CurrentUser() user: AuthUser, @Query('tenantId') tenantId?: string) {
-    return this.svc.list(user, tenantId);
+  list(
+    @CurrentUser() user: AuthUser,
+    @Query('tenantId') tenantId?: string,
+    @Query('bookId') bookId?: string,
+  ) {
+    return this.svc.list(user, tenantId, bookId || null);
+  }
+
+  @Get('books')
+  listBooks(@CurrentUser() user: AuthUser, @Query('tenantId') tenantId?: string) {
+    return this.svc.listBooks(user, tenantId);
+  }
+
+  @Post('books')
+  createBook(
+    @CurrentUser() user: AuthUser,
+    @Body() body: BookBody,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.svc.createBook(user, body.name, tenantId);
+  }
+
+  @Patch('books/:id')
+  renameBook(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() body: BookBody,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.svc.renameBook(user, id, body.name, tenantId);
+  }
+
+  @Delete('books/:id')
+  deleteBook(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query('tenantId') tenantId?: string,
+  ) {
+    return this.svc.deleteBook(user, id, tenantId);
   }
 
   @Post('sections')
@@ -203,8 +245,9 @@ export class MenuBookController {
     @CurrentUser() user: AuthUser,
     @Body() body: SectionBody,
     @Query('tenantId') tenantId?: string,
+    @Query('bookId') bookId?: string,
   ) {
-    return this.svc.createSection(user, body, tenantId);
+    return this.svc.createSection(user, body, tenantId, bookId || null);
   }
 
   @Patch('sections/:id')

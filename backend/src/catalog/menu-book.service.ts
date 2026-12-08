@@ -29,6 +29,20 @@ export type SectionDto = {
   popupImageCaption?: string | null;
 };
 
+/** Menús libro por negocio, contando el principal. */
+export const MAX_LIBROS = 3;
+
+/** «Carta de Vinos» → «carta-de-vinos». Es lo que va en `?libro=`. */
+export function slugLibro(nombre: string): string {
+  return nombre
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+}
+
 export type PageDto = {
   imageUrl: string;
   isActive?: boolean;
@@ -127,11 +141,75 @@ export class MenuBookService {
     throw new BadRequestException(`popupType inválido: ${effective}`);
   }
 
-  /** Lista secciones del tenant con sus páginas, ordenadas. */
-  list(user: AuthUser, override?: string) {
+  // ─────────────────────────────────────────────────────────────────────
+  // Libros. El principal no tiene fila (`bookId = null`); los extra viven en
+  // `MenuBook` y cada uno tiene su enlace `/book/<slug>?libro=<slug del libro>`.
+  // ─────────────────────────────────────────────────────────────────────
+
+  /** Libro del pedido, comprobando que es de este negocio. null = principal. */
+  private async libroDelNegocio(tid: string, bookId?: string | null): Promise<string | null> {
+    if (!bookId) return null;
+    const libro = await this.prisma.menuBook.findUnique({
+      where: { id: bookId },
+      select: { tenantId: true },
+    });
+    if (!libro || libro.tenantId !== tid) throw new NotFoundException('Menú libro no encontrado');
+    return bookId;
+  }
+
+  listBooks(user: AuthUser, override?: string) {
     const tid = this.tid(user, override);
-    return this.prisma.menuBookSection.findMany({
+    return this.prisma.menuBook.findMany({
       where: { tenantId: tid },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    });
+  }
+
+  async createBook(user: AuthUser, name: string, override?: string) {
+    const tid = this.tid(user, override);
+    const nombre = name?.trim();
+    if (!nombre) throw new BadRequestException('Ponle un nombre al menú libro');
+    const extras = await this.prisma.menuBook.count({ where: { tenantId: tid } });
+    if (extras >= MAX_LIBROS - 1) {
+      throw new BadRequestException(`Puedes tener hasta ${MAX_LIBROS} menús libro.`);
+    }
+    // El slug es el del enlace: se fija al crear y NO cambia al renombrar, para
+    // que los QR impresos sigan funcionando.
+    const base = slugLibro(nombre) || 'libro';
+    const usados = new Set(
+      (
+        await this.prisma.menuBook.findMany({ where: { tenantId: tid }, select: { slug: true } })
+      ).map((b) => b.slug),
+    );
+    let slug = base;
+    for (let i = 2; usados.has(slug); i++) slug = `${base}-${i}`;
+    return this.prisma.menuBook.create({
+      data: { tenantId: tid, name: nombre, slug, sortOrder: extras + 1 },
+    });
+  }
+
+  async renameBook(user: AuthUser, id: string, name: string, override?: string) {
+    const tid = this.tid(user, override);
+    await this.libroDelNegocio(tid, id);
+    const nombre = name?.trim();
+    if (!nombre) throw new BadRequestException('Ponle un nombre al menú libro');
+    return this.prisma.menuBook.update({ where: { id }, data: { name: nombre } });
+  }
+
+  /** Borra un libro extra con sus secciones y páginas (FK en cascada). */
+  async deleteBook(user: AuthUser, id: string, override?: string) {
+    const tid = this.tid(user, override);
+    await this.libroDelNegocio(tid, id);
+    await this.prisma.menuBook.delete({ where: { id } });
+    return { ok: true };
+  }
+
+  /** Lista secciones de UN libro del tenant (sin `bookId`, el principal). */
+  async list(user: AuthUser, override?: string, bookId?: string | null) {
+    const tid = this.tid(user, override);
+    const libro = await this.libroDelNegocio(tid, bookId);
+    return this.prisma.menuBookSection.findMany({
+      where: { tenantId: tid, bookId: libro },
       include: {
         pages: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
       },
@@ -139,11 +217,17 @@ export class MenuBookService {
     });
   }
 
-  async createSection(user: AuthUser, dto: SectionDto, override?: string) {
+  async createSection(
+    user: AuthUser,
+    dto: SectionDto,
+    override?: string,
+    bookId?: string | null,
+  ) {
     const tid = this.tid(user, override);
     if (!dto.title?.trim()) {
       throw new BadRequestException('title requerido');
     }
+    const libro = await this.libroDelNegocio(tid, bookId);
     await this.validatePopupPayload(
       tid,
       dto.popupEnabled ?? false,
@@ -153,12 +237,13 @@ export class MenuBookService {
       dto.popupImageUrl,
     );
     const last = await this.prisma.menuBookSection.findFirst({
-      where: { tenantId: tid },
+      where: { tenantId: tid, bookId: libro },
       orderBy: { sortOrder: 'desc' },
     });
     return this.prisma.menuBookSection.create({
       data: {
         tenantId: tid,
+        bookId: libro,
         title: dto.title.trim(),
         isActive: dto.isActive ?? true,
         sortOrder: (last?.sortOrder ?? -1) + 1,

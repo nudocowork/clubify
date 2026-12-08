@@ -8,6 +8,25 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (227) — Hasta 3 menús libro por negocio, cada uno con su enlace
+
+**Hay migración y va ANTES del backend.** Pedido de Samu para Pepper Gourmet: «3 menús libro diferentes, cada uno con su link independiente».
+
+- **Modelo:** tabla `MenuBook` para los libros EXTRA y columna `MenuBookSection.bookId`.
+  - El libro de siempre NO tiene fila: `bookId = null` es el principal, igual que `menuId = null` en las cartas. Ningún negocio cambia si no crea uno.
+  - Tope: 3 contando el principal (`MAX_LIBROS`, `catalog/menu-book.service.ts`). Vale para todos los negocios.
+- **Enlace:** el principal sigue en `/book/<slug>`, así que los QR impresos no cambian. Un extra va en `/book/<slug>?libro=<slug del libro>`.
+  - El slug sale del nombre al crearlo y no cambia al renombrar.
+  - Si el `?libro=` no existe (lo borraron), se sirve el principal, no una pantalla vacía.
+- **Panel → Menú libro:** tarjeta «Tus menús libro» con un botón por libro y «+ Nuevo menú libro». Cada libro tiene su enlace, su QR, «Ver menú libro», renombrar y borrar. Las secciones e imágenes son de cada libro.
+- **Compartido por los 3:** activar/desactivar, dirección del deslizamiento y popup global.
+- **Duplicar negocio** copia también los libros extra con sus secciones.
+- **Verificado:** tsc backend y frontend, eslint, `vitest src/catalog` (117) y `pruebas-api-publica.mjs`.
+- **Para desplegar, en orden:**
+  1. `railway run … node scripts/apply-menu-books-migration.cjs`, desde backend/.
+  2. `desplegar.cjs backend`.
+  3. `desplegar.cjs frontend`.
+
 ## 2026-12-08 (226) — Facturación: sin parpadeo al recargar
 
 **Commiteado y empujado; se ve al desplegar el FRONTEND.** Sin backend.

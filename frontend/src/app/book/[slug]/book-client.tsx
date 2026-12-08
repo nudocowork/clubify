@@ -50,6 +50,10 @@ export default function BookClient() {
 
   const [s, setS] = useState<Storefront | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
+  // Libro extra del enlace (`?libro=`). Se lee en el efecto —no en el render—
+  // porque el HTML del servidor no conoce la query. El visor se monta después
+  // de tener el negocio, así que para entonces ya está puesto.
+  const [libro, setLibro] = useState<string | null>(null);
 
   // HOTFIX 2026-06-05 (bug I): fetch sin cancellation. Si el cliente
   // navega `/book/a` → `/book/b` rápido, la respuesta de `a` puede
@@ -58,6 +62,8 @@ export default function BookClient() {
     if (!slug) return;
     let cancelled = false;
     const ctrl = new AbortController();
+    const libroDelEnlace = new URLSearchParams(window.location.search).get('libro') || null;
+    setLibro(libroDelEnlace);
     // El libro se pide YA, en paralelo con el negocio. El visor no se monta
     // hasta tener el negocio y entonces pedía el libro: dos viajes en fila
     // antes de la primera imagen (~250 ms en una red móvil, medido). La
@@ -66,7 +72,7 @@ export default function BookClient() {
     // aún no ha llegado) sin volver a la red. Si falla, el visor lo intenta
     // por su cuenta como siempre: aquí no se espera a nada. El cuerpo se lee
     // solo para que la entrada de caché quede completa.
-    fetch(urlDelLibro(slug), { signal: ctrl.signal })
+    fetch(urlDelLibro(slug, { libro: libroDelEnlace }), { signal: ctrl.signal })
       .then((r) => r.arrayBuffer())
       .catch(() => {});
     // Ruta relativa: pasa por la caché del borde (ver `api-publica.mjs`).
@@ -162,6 +168,7 @@ export default function BookClient() {
         primary={primary}
         initialSectionSlug={initialSectionSlug}
         urlPrefix="/book"
+        libro={libro}
         cartaHref={s.digitalMenuEnabled !== false ? `/m/${slug}` : null}
       />
       {firma &&

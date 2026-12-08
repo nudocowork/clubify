@@ -131,8 +131,11 @@ export function MenuBookViewer({
   initialSectionSlug,
   urlPrefix = '/book',
   cartaHref = null,
+  libro = null,
 }: {
   slug: string;
+  /** Slug de un libro EXTRA del negocio (`?libro=`). null = el principal. */
+  libro?: string | null;
   /** Adónde mandar al cliente si el libro no tiene páginas. Rápidos y
    *  Fabulosos encendió el Menú libro sin subirle nada y el QR dejaba al
    *  cliente en «se está preparando» con 19 productos publicados en la carta
@@ -197,7 +200,7 @@ export function MenuBookViewer({
     let cancelled = false;
     // Ruta relativa y no `${API}`: el backend cachea el libro 180 s en el
     // borde, y directo a la API esa caché no existe (ver `api-publica.mjs`).
-    fetch(urlDelLibro(slug))
+    fetch(urlDelLibro(slug, { libro }))
       .then((r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
@@ -211,7 +214,7 @@ export function MenuBookViewer({
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, libro]);
 
   // ── Plano de páginas + offset por sección (para chips) + map slug→id
   const { allPages, sectionStarts, sectionSlugs } = useMemo(() => {

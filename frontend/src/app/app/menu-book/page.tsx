@@ -17,6 +17,11 @@ import { toast } from '@/components/Toast';
 // por back compat con popups creados antes de M9.
 type PopupType = 'EXTERNAL_LINK' | 'CARD' | 'IMAGE';
 
+/** Libro extra (`MenuBook`). El principal no tiene fila. */
+type MenuBookExtra = { id: string; name: string; slug: string };
+/** Igual que `MAX_LIBROS` del backend: contando el principal. */
+const MAX_LIBROS = 3;
+
 type BookPage = {
   id: string;
   sectionId: string;
@@ -106,6 +111,10 @@ export default function MenuBookAdminPage() {
   const [bookPopup, setBookPopup] = useState<BookGlobalPopup | null>(null);
   // #29 (2026-06-16): orientación del swipe del menú libro.
   const [bookDirection, setBookDirection] = useState<'HORIZONTAL' | 'VERTICAL'>('HORIZONTAL');
+  // Libros EXTRA (hasta 2 más el principal). null = el principal, que no
+  // tiene fila: es el de siempre y su enlace es /book/<slug> sin más.
+  const [books, setBooks] = useState<MenuBookExtra[]>([]);
+  const [activeBook, setActiveBook] = useState<MenuBookExtra | null>(null);
 
   useEffect(() => {
     api<any>('/tenants/me')
@@ -141,10 +150,77 @@ export default function MenuBookAdminPage() {
       .catch(() => {});
   }, []);
 
+  /** Ruta del libro elegido: `?libro=` solo para los extra. */
+  const bookPath = tenantSlug
+    ? `/book/${tenantSlug}${activeBook ? `?libro=${encodeURIComponent(activeBook.slug)}` : ''}`
+    : '';
   /** URL pública del menú libro, en el dominio de SU marca. */
   const bookUrl = tenantSlug
-    ? `https://${brandHost || (typeof window !== 'undefined' ? window.location.host : 'soyclubify.com')}/book/${tenantSlug}`
+    ? `https://${brandHost || (typeof window !== 'undefined' ? window.location.host : 'soyclubify.com')}${bookPath}`
     : '';
+
+  async function loadBooks() {
+    try {
+      setBooks(await api<MenuBookExtra[]>('/catalog/menu-book/books'));
+    } catch {
+      setBooks([]);
+    }
+  }
+
+  function elegirLibro(b: MenuBookExtra | null) {
+    setActiveBook(b);
+    // Cada libro tiene su enlace: el QR generado era del anterior.
+    setQrPng(null);
+    setQrOpen(false);
+  }
+
+  async function crearLibro() {
+    const nombre = window.prompt('Nombre del nuevo menú libro (por ejemplo «Bebidas» o «Carta de vinos»):');
+    if (!nombre?.trim()) return;
+    try {
+      const nuevo = await api<MenuBookExtra>('/catalog/menu-book/books', {
+        method: 'POST',
+        body: JSON.stringify({ name: nombre.trim() }),
+      });
+      await loadBooks();
+      elegirLibro(nuevo);
+      toast('Menú libro creado', 'success');
+    } catch (e: any) {
+      toast(e.message || t('errorCouldNotSave'), 'error');
+    }
+  }
+
+  async function renombrarLibro(b: MenuBookExtra) {
+    const nombre = window.prompt('Nuevo nombre del menú libro. El enlace y el QR no cambian:', b.name);
+    if (!nombre?.trim() || nombre.trim() === b.name) return;
+    try {
+      const actualizado = await api<MenuBookExtra>(`/catalog/menu-book/books/${b.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ name: nombre.trim() }),
+      });
+      await loadBooks();
+      setActiveBook(actualizado);
+    } catch (e: any) {
+      toast(e.message || t('errorCouldNotSave'), 'error');
+    }
+  }
+
+  async function borrarLibro(b: MenuBookExtra) {
+    if (
+      !window.confirm(
+        `¿Borrar el menú libro «${b.name}» con todas sus secciones e imágenes? Su enlace y su QR dejarán de mostrarlo y abrirán el menú principal. No se puede deshacer.`,
+      )
+    )
+      return;
+    try {
+      await api(`/catalog/menu-book/books/${b.id}`, { method: 'DELETE' });
+      await loadBooks();
+      elegirLibro(null);
+      toast('Menú libro borrado', 'success');
+    } catch (e: any) {
+      toast(e.message || t('errorCouldNotUpdate'), 'error');
+    }
+  }
 
   async function abrirQr() {
     setQrOpen(true);
@@ -231,7 +307,9 @@ export default function MenuBookAdminPage() {
   async function reload() {
     setLoading(true);
     try {
-      const data = await api<BookSection[]>('/catalog/menu-book');
+      const data = await api<BookSection[]>(
+        `/catalog/menu-book${activeBook ? `?bookId=${activeBook.id}` : ''}`,
+      );
       setSections(data);
     } catch (e: any) {
       toast(e.message || t('errorLoadingBook'), 'error');
@@ -241,14 +319,19 @@ export default function MenuBookAdminPage() {
   }
 
   useEffect(() => {
-    reload();
+    loadBooks();
   }, []);
+
+  useEffect(() => {
+    reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBook?.id]);
 
   async function createSection() {
     if (!newTitle.trim()) return;
     setCreating(true);
     try {
-      await api('/catalog/menu-book/sections', {
+      await api(`/catalog/menu-book/sections${activeBook ? `?bookId=${activeBook.id}` : ''}`, {
         method: 'POST',
         body: JSON.stringify({ title: newTitle.trim() }),
       });
@@ -361,7 +444,7 @@ export default function MenuBookAdminPage() {
               ⬛ QR del menú
             </button>
             <a
-              href={`/book/${tenantSlug}`}
+              href={bookPath}
               target="_blank"
               rel="noopener noreferrer"
               className="btn-primary text-sm whitespace-nowrap inline-flex items-center gap-2"
@@ -415,7 +498,7 @@ export default function MenuBookAdminPage() {
                 <div className="flex flex-col gap-2 mt-4">
                   <a
                     href={qrPng}
-                    download={`qr-menu-${tenantSlug}.png`}
+                    download={`qr-menu-${tenantSlug}${activeBook ? `-${activeBook.slug}` : ''}.png`}
                     className="btn-primary text-sm"
                   >
                     ⬇ Descargar PNG
@@ -445,6 +528,78 @@ export default function MenuBookAdminPage() {
             >
               Cerrar
             </button>
+          </div>
+        </div>
+      )}
+
+      {bookMenuEnabled && tenantSlug && (
+        <div className="card card-pad">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="text-sm font-semibold">Tus menús libro</div>
+            <span className="text-xs text-mute">
+              {books.length + 1} de {MAX_LIBROS} · cada uno con su enlace y su QR
+            </span>
+          </div>
+          <div className="flex gap-2 flex-wrap mt-3">
+            {[null, ...books].map((b) => {
+              const activo = (activeBook?.id ?? null) === (b?.id ?? null);
+              return (
+                <button
+                  key={b?.id ?? 'principal'}
+                  type="button"
+                  onClick={() => elegirLibro(b)}
+                  aria-pressed={activo}
+                  className={`px-3 py-1.5 text-sm font-medium rounded-lg border transition ${
+                    activo
+                      ? 'bg-brand text-white border-brand'
+                      : 'bg-white text-ink border-line hover:bg-bg2'
+                  }`}
+                >
+                  {b ? b.name : 'Menú principal'}
+                </button>
+              );
+            })}
+            {books.length + 1 < MAX_LIBROS && (
+              <button
+                type="button"
+                onClick={crearLibro}
+                className="px-3 py-1.5 text-sm font-medium rounded-lg border border-dashed border-line2 text-mute hover:bg-bg2"
+              >
+                + Nuevo menú libro
+              </button>
+            )}
+          </div>
+          <div className="mt-3 flex items-center gap-2 flex-wrap text-xs">
+            <span className="text-mute">Enlace:</span>
+            <code className="px-1.5 py-0.5 bg-bg2 rounded break-all">{bookUrl}</code>
+            <button
+              type="button"
+              className="text-brand font-semibold hover:underline"
+              onClick={() => {
+                navigator.clipboard?.writeText(bookUrl);
+                toast('Enlace copiado', 'success');
+              }}
+            >
+              Copiar
+            </button>
+            {activeBook && (
+              <>
+                <button
+                  type="button"
+                  className="text-mute font-semibold hover:underline"
+                  onClick={() => renombrarLibro(activeBook)}
+                >
+                  Renombrar
+                </button>
+                <button
+                  type="button"
+                  className="text-bad font-semibold hover:underline"
+                  onClick={() => borrarLibro(activeBook)}
+                >
+                  Borrar este libro
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
