@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bajaDesdeValida, cambiarDesde, leerHistorial, mesesEntre, montoDelMes, totalDelMes, GastoOperativo } from './gastos-operativos';
+import { bajaDesdeValida, cambiarDesde, leerHistorial, mesesEntre, montoDelMes, totalDelMes, vigenteEn, GastoOperativo } from './gastos-operativos';
 
 const vercel = (h: Record<string, number> = {}, extra: Partial<GastoOperativo> = {}): GastoOperativo => ({
   id: 'v', amountUsd: 150, periodicity: 'MENSUAL', active: true, historial: h, ...extra,
@@ -10,6 +10,21 @@ describe('gastos operativos', () => {
     expect(montoDelMes(vercel(), '2026-04')).toBe(0);
     expect(montoDelMes(vercel(), '2026-05')).toBe(150);
     expect(montoDelMes(vercel(), '2026-10')).toBe(150);
+  });
+
+  it('un gasto creado en noviembre cuenta desde noviembre, no en los meses anteriores', () => {
+    const g = vercel({}, { altaMes: '2026-11' });
+    expect(montoDelMes(g, '2026-10')).toBe(0);
+    expect(vigenteEn(g, '2026-10')).toBe(false);
+    expect(montoDelMes(g, '2026-11')).toBe(150);
+    expect(montoDelMes(g, '2026-12')).toBe(150);
+  });
+
+  it('eliminarlo en noviembre deja octubre intacto y lo quita de noviembre en adelante', () => {
+    const g = vercel({}, { altaMes: '2026-09', bajaMes: '2026-11' });
+    expect(montoDelMes(g, '2026-10')).toBe(150);
+    expect(vigenteEn(g, '2026-11')).toBe(false);
+    expect(vigenteEn(g, '2026-12')).toBe(false);
   });
 
   it('un cambio vale desde su mes hasta el siguiente cambio, sin tocar los anteriores', () => {

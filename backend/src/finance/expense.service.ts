@@ -6,6 +6,7 @@ import { mesContable, mesContableActual, nombreDelPeriodo } from '../common/peri
 import {
   GastoOperativo,
   MES_INICIAL,
+  PREFIJO_ALTA,
   PREFIJO_BAJA,
   PREFIJO_HISTORIAL,
   bajaDesdeValida,
@@ -16,6 +17,7 @@ import {
   mesesEntre,
   montoDelMes,
   totalDelMes,
+  vigenteEn,
 } from './gastos-operativos';
 
 /** Un valor de `Setting` de baja es válido solo si es un mes AAAA-MM. */
@@ -234,7 +236,7 @@ export class ExpenseService {
     });
   }
 
-  createRecurring(input: {
+  async createRecurring(input: {
     concept: string;
     categoryId?: string | null;
     supplier?: string | null;
@@ -244,8 +246,14 @@ export class ExpenseService {
     account?: string | null;
     whiteLabelId?: string | null;
     note?: string | null;
+    /** Mes "YYYY-MM" desde el que cuenta: el mes que se estaba viendo al
+     *  crearlo. Sin él, el mes en curso — nunca desde mayo de 2026, que hacía
+     *  aparecer un gasto nuevo en todos los meses pasados. */
+    desde?: string | null;
   }) {
-    return this.prisma.recurringExpense.create({
+    const desde = input.desde && esMes(input.desde) ? input.desde : mesContableActual();
+    if (await this.mesEstaCerrado(desde)) this.noSePuedeMesCerrado();
+    const rec = await this.prisma.recurringExpense.create({
       data: {
         concept: input.concept.trim(),
         categoryId: input.categoryId ?? null,
@@ -258,6 +266,8 @@ export class ExpenseService {
         note: input.note ?? null,
       },
     });
+    await this.prisma.setting.create({ data: { key: `${PREFIJO_ALTA}${rec.id}`, value: desde } });
+    return { ...rec, altaMes: desde };
   }
 
   setRecurringActive(id: string, active: boolean) {
@@ -270,16 +280,18 @@ export class ExpenseService {
   async gastosOperativos(onlyClubify: boolean): Promise<
     Array<GastoOperativo & { concept: string; categoryId: string | null; supplier: string | null }>
   > {
-    const [recs, hist, bajas] = await Promise.all([
+    const [recs, hist, bajas, altas] = await Promise.all([
       this.prisma.recurringExpense.findMany({
         where: await alcanceDeMarca(this.prisma, onlyClubify),
         orderBy: [{ active: 'desc' }, { concept: 'asc' }],
       }),
       this.prisma.setting.findMany({ where: { key: { startsWith: PREFIJO_HISTORIAL } } }),
       this.prisma.setting.findMany({ where: { key: { startsWith: PREFIJO_BAJA } } }),
+      this.prisma.setting.findMany({ where: { key: { startsWith: PREFIJO_ALTA } } }),
     ]);
     const porId = new Map(hist.map((h) => [h.key.slice(PREFIJO_HISTORIAL.length), h.value]));
     const bajaPorId = new Map(bajas.map((b) => [b.key.slice(PREFIJO_BAJA.length), b.value]));
+    const altaPorId = new Map(altas.map((a) => [a.key.slice(PREFIJO_ALTA.length), a.value]));
     return recs.map((r) => ({
       id: r.id,
       concept: r.concept,
@@ -290,6 +302,7 @@ export class ExpenseService {
       active: r.active,
       historial: leerHistorial(porId.get(r.id)),
       bajaMes: esMesBaja(bajaPorId.get(r.id)) ? (bajaPorId.get(r.id) as string) : null,
+      altaMes: esMesBaja(altaPorId.get(r.id)) ? (altaPorId.get(r.id) as string) : null,
     }));
   }
 
@@ -352,7 +365,8 @@ export class ExpenseService {
       this.mesEstaCerrado(mes),
     ]);
     const filas = gastos
-      .filter((g) => g.active && !(g.bajaMes && mes >= g.bajaMes))
+      // Solo los que existen ESE mes: ni los creados después ni los dados de baja.
+      .filter((g) => vigenteEn(g, mes))
       .map((g) => ({
         id: g.id,
         concept: g.concept,

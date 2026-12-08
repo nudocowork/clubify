@@ -8,6 +8,23 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (228) — Gastos operativos: la tabla sigue el mes elegido; cada gasto cuenta desde su mes
+
+**Pedido de Javier:** «si estoy en noviembre solo me deben aparecer los valores de noviembre; la única forma de abrir diciembre es entrar a diciembre». Además, borrar todos los registros y empezar de cero.
+
+- **Bug:** la tabla de Gastos operativos tenía sus propias flechas y arrancaba en el mes de HOY. Con noviembre elegido arriba mostraba «Diciembre de 2026 · hoy», y «Eliminar» daba de baja desde diciembre.
+- **Arreglo:**
+  - `GastosOperativosMeses` recibe el mes del selector de Contabilidad y no tiene navegación propia.
+  - Con trimestre o año elegido pide elegir un mes.
+- **Alta por mes:** un gasto nuevo cuenta DESDE el mes en que se crea (`Setting gastoOperativoAlta.<id>`), no desde mayo de 2026.
+  - El botón es «+ Nuevo gasto en <mes>» y manda `desde`. Si el mes está cerrado, el servidor lo rechaza.
+  - `vigenteEn()` en `finance/gastos-operativos.ts` (entre alta y baja). 2 tests nuevos.
+- **Empezar de cero:** `scripts/reiniciar-gastos-operativos.cjs --copia <json> [--borrar]`. Se niega si hay egresos ligados o meses cerrados.
+  - Ensayado en producción: 12 gastos y 9 ajustes, sin cierres ni egresos ligados. Copia en `backend/respaldo-gastos-operativos-2026-12-08.json`, sin commitear.
+  - **El borrado NO se corrió:** el modo automático lo bloqueó. Lo corre Javier con `--borrar`.
+  - Lo que había: Railway 30 (130 desde nov), Canva 5, Capcut 15 (14 desde may), Neon 110 (90 desde nov), Vercel 150 (baja dic), Manychat 45 (baja nov), Drive 5, Traficker 110 (baja nov), Oficina 290 ×2 (bajas may y dic), Vercel 150 (baja may) y Claude 50.
+- **Verificado:** tsc backend y frontend, eslint, `vitest src/finance` (159).
+
 ## 2026-12-08 (227) — Hasta 3 menús libro por negocio, cada uno con su enlace
 
 **Hay migración y va ANTES del backend.** Pedido de Samu para Pepper Gourmet: «3 menús libro diferentes, cada uno con su link independiente».

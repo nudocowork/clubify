@@ -68,6 +68,8 @@ class RecurringBody {
   @IsOptional() @IsString() method?: string;
   @IsOptional() @IsString() account?: string;
   @IsOptional() @IsString() note?: string;
+  /** Mes "YYYY-MM" desde el que cuenta (el que se estaba viendo). */
+  @IsOptional() @Matches(/^\d{4}-(0[1-9]|1[0-2])$/) desde?: string;
 }
 
 /**

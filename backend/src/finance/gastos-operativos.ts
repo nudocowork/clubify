@@ -27,6 +27,14 @@ export const PREFIJO_HISTORIAL = 'gastoOperativo.';
  * esquema, igual que el historial de montos.
  */
 export const PREFIJO_BAJA = 'gastoOperativoBaja.';
+/**
+ * El mes DESDE el que un gasto empieza a contar (Javier, 2026-12-08): «si estoy
+ * en noviembre solo me deben aparecer los valores de noviembre». Un gasto creado
+ * estando en noviembre cuenta de noviembre en adelante, NO desde mayo. Se guarda
+ * en `Setting` (`gastoOperativoAlta.<id>` = "YYYY-MM"), igual que la baja. Sin
+ * alta (gastos de antes de este cambio) cuenta desde `MES_INICIAL`.
+ */
+export const PREFIJO_ALTA = 'gastoOperativoAlta.';
 
 /** "YYYY-MM" → monto mensual a partir de ese mes (hasta el siguiente cambio). */
 export type Historial = Record<string, number>;
@@ -39,6 +47,16 @@ export interface GastoOperativo {
   historial: Historial;
   /** Mes "YYYY-MM" desde el que está dado de baja; null si sigue vigente. */
   bajaMes?: string | null;
+  /** Mes "YYYY-MM" desde el que cuenta; null = desde `MES_INICIAL`. */
+  altaMes?: string | null;
+}
+
+/** ¿El gasto cuenta (y se ve) en `mes`? Entre su alta y su baja. */
+export function vigenteEn(g: GastoOperativo, mes: string): boolean {
+  if (!g.active || mes < MES_INICIAL) return false;
+  if (g.altaMes && esMes(g.altaMes) && mes < g.altaMes) return false;
+  if (g.bajaMes && esMes(g.bajaMes) && mes >= g.bajaMes) return false;
+  return true;
 }
 
 const ES_MES = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -98,10 +116,9 @@ export function leerHistorial(valor: string | null | undefined): Historial {
  * conservan lo que costó.
  */
 export function montoDelMes(g: GastoOperativo, mes: string): number {
-  if (!g.active || mes < MES_INICIAL) return 0;
-  // Dado de baja: desde su mes de baja (incluido) no cuenta; los meses
-  // anteriores conservan lo que costaron.
-  if (g.bajaMes && esMes(g.bajaMes) && mes >= g.bajaMes) return 0;
+  // Antes de su alta no existía; desde su baja (incluida) ya no cuenta. Los
+  // meses del medio conservan lo que costaron.
+  if (!vigenteEn(g, mes)) return 0;
   let vigente: string | null = null;
   for (const k of Object.keys(g.historial)) {
     if (k <= mes && (vigente === null || k > vigente)) vigente = k;

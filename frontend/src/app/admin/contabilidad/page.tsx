@@ -741,11 +741,27 @@ export default function ContabilidadPage() {
           {tab === 'gastos' && (
             <>
               <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
-                <p className="text-mute text-sm m-0">Gastos que se repiten cada mes. Se restan en la cascada de utilidad de todos los meses desde mayo de 2026.</p>
-                <button className="btn-primary rounded-pill text-sm" onClick={() => setShowRec(true)}>+ Nuevo gasto recurrente</button>
+                <p className="text-mute text-sm m-0">
+                  Gastos que se repiten cada mes. Un gasto cuenta desde el mes en que lo creas y se resta en la cascada de utilidad de cada mes.
+                </p>
+                <button
+                  className="btn-primary rounded-pill text-sm disabled:opacity-40"
+                  disabled={!esMes(periodo)}
+                  title={esMes(periodo) ? undefined : 'Elige un mes arriba para crear un gasto'}
+                  onClick={() => setShowRec(true)}
+                >
+                  + Nuevo gasto en <span className="capitalize">{esMes(periodo) ? nombreDePeriodo(periodo) : 'un mes'}</span>
+                </button>
               </div>
-              {recs.length === 0 ? <EmptyState what="gastos recurrentes" cta={() => setShowRec(true)} /> : (
-                <GastosOperativosMeses scope={scope} catName={catName} onCambio={() => void load()} />
+              {/* La tabla muestra SOLO el mes elegido arriba (Javier, 2026-12-08):
+                  antes traía su propio selector que arrancaba en el mes de hoy, y
+                  estando en noviembre se veía y se eliminaba en diciembre. */}
+              {!esMes(periodo) ? (
+                <div className="card card-pad text-sm text-mute">
+                  Elige un mes arriba para ver y editar sus gastos operativos.
+                </div>
+              ) : recs.length === 0 ? <EmptyState what="gastos recurrentes" cta={() => setShowRec(true)} /> : (
+                <GastosOperativosMeses mes={periodo} scope={scope} catName={catName} onCambio={() => void load()} />
               )}
             </>
           )}
@@ -1146,7 +1162,7 @@ export default function ContabilidadPage() {
       )}
 
       {showEgreso && <EgresoModal cats={cats} periodo={periodo} onClose={() => setShowEgreso(false)} onSaved={() => { setShowEgreso(false); void load(); }} />}
-      {showRec && <RecurrenteModal cats={cats} onClose={() => setShowRec(false)} onSaved={() => { setShowRec(false); void load(); }} />}
+      {showRec && esMes(periodo) && <RecurrenteModal mes={periodo} cats={cats} onClose={() => setShowRec(false)} onSaved={() => { setShowRec(false); void load(); }} />}
       {payFor && <PagoModal exp={payFor} onClose={() => setPayFor(null)} onSaved={() => { setPayFor(null); void load(); }} />}
       {(showEmp || editEmp) && <EmpModal emp={editEmp} onClose={() => { setShowEmp(false); setEditEmp(null); }} onSaved={() => { setShowEmp(false); setEditEmp(null); void load(); }} />}
       {showGen && <GenModal emps={emps.filter((e) => e.active)} runs={runs} scope={scope} onClose={() => setShowGen(false)} onSaved={() => { setShowGen(false); void load(); }} />}
@@ -1376,18 +1392,18 @@ function EgresoModal({ cats, periodo, onClose, onSaved }: { cats: Cat[]; periodo
   );
 }
 
-function RecurrenteModal({ cats, onClose, onSaved }: { cats: Cat[]; onClose: () => void; onSaved: () => void }) {
+function RecurrenteModal({ mes, cats, onClose, onSaved }: { mes: string; cats: Cat[]; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState({ concept: '', categoryId: '', supplier: '', amountUsd: '', periodicity: 'MENSUAL' });
   const [busy, setBusy] = useState(false);
   async function save() {
     if (!f.concept.trim() || !f.amountUsd) { toast('Concepto y monto'); return; }
     setBusy(true);
-    const r = await api(`/admin/contabilidad/gastos-recurrentes`, { method: 'POST', body: JSON.stringify({ concept: f.concept, categoryId: f.categoryId || undefined, supplier: f.supplier || undefined, amountUsd: Number(f.amountUsd.replace(',', '.')), periodicity: f.periodicity }) }).catch(() => null);
+    const r = await api(`/admin/contabilidad/gastos-recurrentes`, { method: 'POST', body: JSON.stringify({ concept: f.concept, categoryId: f.categoryId || undefined, supplier: f.supplier || undefined, amountUsd: Number(f.amountUsd.replace(',', '.')), periodicity: f.periodicity, desde: mes }) }).catch((e: Error) => { toast(e?.message || 'No se pudo guardar'); return null; });
     setBusy(false);
-    if (r) { toast('Gasto recurrente guardado'); onSaved(); } else toast('No se pudo guardar');
+    if (r) { toast(`Gasto guardado desde ${nombreDePeriodo(mes)}`); onSaved(); }
   }
   return (
-    <Modal title="Nuevo gasto recurrente" onClose={onClose}>
+    <Modal title={`Nuevo gasto operativo · desde ${nombreDePeriodo(mes)}`} onClose={onClose}>
       <div className="mb-3"><label className="label">Concepto</label><input className="input w-full" value={f.concept} onChange={(e) => setF({ ...f, concept: e.target.value })} placeholder="Railway, Claude, Meta Ads…" /></div>
       <div className="grid grid-cols-2 gap-3 mb-3">
         <div><label className="label">Categoría</label><select className="input w-full" value={f.categoryId} onChange={(e) => setF({ ...f, categoryId: e.target.value })}><option value="">—</option>{cats.filter((c) => c.active).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>

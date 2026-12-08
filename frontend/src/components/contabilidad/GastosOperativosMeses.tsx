@@ -26,42 +26,44 @@ const NOMBRE = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 
 const etiqueta = (m: string) => `${NOMBRE[Number(m.slice(5)) - 1]} de 20${m.slice(2, 4)}`;
 const corta = (m: string) => `${MESES[Number(m.slice(5)) - 1]} ${m.slice(2, 4)}`;
 
-const MES_INICIAL = '2026-05';
-function mueve(mes: string, pasos: number): string {
-  const [y, m] = mes.split('-').map(Number);
-  const t = (y * 12 + (m - 1)) + pasos;
-  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
-}
-
 /**
- * Gastos operativos de UN mes (PDF 19). En vez de la grilla de todos los meses,
- * se ve solo el mes elegido: sus valores, editables, y se puede eliminar un
- * gasto que ya no se tenga. Eliminar en un mes deja intactos los meses
- * anteriores (su costo ya quedó) y lo quita de ese mes en adelante.
+ * Gastos operativos de UN mes (PDF 19): sus valores, editables, y se puede
+ * eliminar un gasto que ya no se tenga. Eliminar en un mes deja intactos los
+ * meses anteriores (su costo ya quedó) y lo quita de ese mes en adelante.
+ *
+ * El mes lo manda el selector de período de Contabilidad, y SOLO él (Javier,
+ * 2026-12-08). Antes la tabla traía sus propias flechas y arrancaba en el mes
+ * de hoy: estando en noviembre se veía diciembre, y un «Eliminar» ahí daba de
+ * baja desde diciembre. La única forma de ver diciembre es elegir diciembre.
  */
 export function GastosOperativosMeses({
+  mes,
   scope,
   catName,
   onCambio,
 }: {
+  /** "YYYY-MM": el mes elegido arriba en Contabilidad. */
+  mes: string;
   scope: string;
   catName: Record<string, string>;
   onCambio: () => void;
 }) {
-  const [mesVisto, setMesVisto] = useState<string | null>(null);
   const [d, setD] = useState<Mes | null>(null);
   const [error, setError] = useState(false);
   const [edit, setEdit] = useState<{ id: string; valor: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
 
   const cargar = useCallback(async () => {
-    const sufijo = mesVisto ? `/${mesVisto}` : '';
-    const r = await api<Mes>(`/admin/contabilidad/gastos-operativos/mes${sufijo || `/${hoyMes()}`}?scope=${scope}`).catch(() => null);
+    const r = await api<Mes>(`/admin/contabilidad/gastos-operativos/mes/${mes}?scope=${scope}`).catch(() => null);
     setError(!r);
-    setD(r);
-    if (r && !mesVisto) setMesVisto(r.mes);
-  }, [scope, mesVisto]);
-  useEffect(() => { void cargar(); }, [cargar]);
+    // Una respuesta de otro mes (se cambió de mes mientras cargaba) no se pinta.
+    setD(r && r.mes === mes ? r : null);
+  }, [scope, mes]);
+  useEffect(() => {
+    setD(null);
+    setEdit(null);
+    void cargar();
+  }, [cargar]);
 
   const guardar = async () => {
     if (!edit || !d) return;
@@ -100,30 +102,11 @@ export function GastosOperativosMeses({
   if (error) return <div className="card card-pad text-sm text-mute">No se pudieron cargar los gastos del mes.</div>;
   if (!d) return <div className="card card-pad text-sm text-mute">Cargando gastos del mes…</div>;
 
-  const puedeRetroceder = d.mes > MES_INICIAL;
-  const puedeAvanzar = d.mes < mueve(d.mesActual, 12);
-
   return (
     <div className="card overflow-hidden p-0">
       <div className="px-4 py-3 border-b border-line2 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className="btn-ghost px-2 py-1 rounded-pill disabled:opacity-30"
-            disabled={!puedeRetroceder}
-            onClick={() => { setEdit(null); setMesVisto(mueve(d.mes, -1)); }}
-            aria-label="Mes anterior"
-          >←</button>
-          <div className="font-semibold text-sm min-w-[150px] text-center capitalize">
-            {etiqueta(d.mes)}{d.mes === d.mesActual ? ' · hoy' : ''}
-          </div>
-          <button
-            type="button"
-            className="btn-ghost px-2 py-1 rounded-pill disabled:opacity-30"
-            disabled={!puedeAvanzar}
-            onClick={() => { setEdit(null); setMesVisto(mueve(d.mes, 1)); }}
-            aria-label="Mes siguiente"
-          >→</button>
+        <div className="font-semibold text-sm capitalize">
+          {etiqueta(d.mes)}{d.mes === d.mesActual ? ' · hoy' : ''}
         </div>
         <div className="text-xs text-mute">
           {d.editable
@@ -209,11 +192,4 @@ export function GastosOperativosMeses({
       )}
     </div>
   );
-}
-
-/** El mes contable de hoy en Bogotá (UTC−5, sin horario de verano). */
-function hoyMes(): string {
-  const ahora = new Date();
-  const bogota = new Date(ahora.getTime() - 5 * 3600 * 1000);
-  return `${bogota.getUTCFullYear()}-${String(bogota.getUTCMonth() + 1).padStart(2, '0')}`;
 }
