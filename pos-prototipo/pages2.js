@@ -102,12 +102,6 @@
     });
   }
 
-  function modificadores() {
-    const { cop } = window.C;
-    const G = [['Tipo de leche', 'Suma', '0', '1', [['Entera', 0], ['Deslactosada', 0], ['Almendras', 2500], ['Avena', 2500]]], ['Tamaño', 'Suma', '1', '1', [['Pequeño', 0], ['Mediano', 1500], ['Grande', 3000]]], ['Adiciones', 'Suma', '0', '3', [['Shot extra', 2500], ['Crema batida', 2000], ['Sirope de vainilla', 1500]]], ['Término de huevos', 'Máximo', '1', '1', [['Revueltos', 0], ['Fritos', 0], ['Pericos', 0]]]];
-    window.C.shell('modificadores', `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px">${G.map(([n, l, mi, ma, ops]) => card(n, ops.map(([o, p]) => `<div class="mov"><span>${o}</span><span class="num ${p ? '' : 'muted'}">${p ? '+' + cop(p) : 'Sin costo'}</span></div>`).join(''), `<span class="pill p-mute">Precio: ${l} · mín ${mi} · máx ${ma}</span>`)).join('')}</div>`, btnP('Nuevo grupo'));
-  }
-
   const RECETAS = { 'Cappuccino grande': [['Café en grano', '18 g', 1224], ['Leche entera', '220 ml', 924], ['Vaso 12 oz + tapa', '1 und', 520], ['Azúcar sobre', '2 und', 120]], 'Torta de zanahoria': [['Harina de trigo', '60 g', 234], ['Zanahoria', '80 g', 224], ['Huevo', '1 und', 600], ['Queso crema', '40 g', 1480], ['Azúcar', '50 g', 210]], 'Sándwich de pollo': [['Pan artesanal', '1 und', 2200], ['Pechuga', '120 g', 4800], ['Queso', '40 g', 1600], ['Vegetales', '60 g', 900]] };
   let receta = 'Cappuccino grande';
   function recetas() {
@@ -137,12 +131,6 @@
     ], btnP('Movimiento de stock'));
   }
 
-  function precios() {
-    const { D } = window.C;
-    window.C.shell('precios', tbl(['Producto', 'Salón', 'Empleados (−30%)'], D.productos.slice(0, 8).map((p) => [p.nombre, p.precio, Math.round(p.precio * 0.7 / 100) * 100]), { money: [1, 2] }), btnP('Nueva lista'));
-  }
-
-  // ======================= PERSONAS =======================
   function ctacte() {
     tabbed('ctacte', [['Cuentas corrientes', () => stats([['Por cobrar', '$ 642.000'], ['Clientes con cuenta', '6'], ['Vencidas', '1', 'Más de 30 días', 'down']]) +
       tbl(['Cliente', 'Límite', 'Saldo', 'Último abono', 'Estado'], [['Empresa Sofka', 1500000, 380000, '28 nov', 'Al día'], ['Andrea Lopera', 300000, 142000, 'Hoy', 'Al día'], ['Oficina Bancolombia piso 4', 500000, 120000, '25 oct', 'Vencida']].map((r) => [...r.slice(0, 4), `<span class="pill ${r[4] === 'Vencida' ? 'p-bad' : 'p-ok'}">${r[4]}</span>`]), { money: [1, 2] })]], btnP('Registrar abono'));
@@ -200,11 +188,14 @@
     ['adm-apps', 'bike', 'Integraciones', 'Datáfono, WhatsApp y contabilidad'], ['adm-exports', 'layers', 'Exportaciones', 'Columnas de los reportes en Excel'],
     ['adm-preferencias', 'gear', 'Preferencias', 'Propina, moneda, impuestos, letra'], ['adm-plan', 'heart', 'Plan y módulos', 'Tu suscripción a Clubify'],
   ];
+  window.ADM = ADM;
   const EXTRA_TITLES = Object.fromEntries(ADM.map(([id, , t]) => [id, [t, 'Administración']]));
 
   function admin() {
-    window.C.shell('admin', `<div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr))">${ADM.filter(([id]) => window.ROL.puedeVer(id)).map(([id, i, t, d]) => `<a class="stat" href="#/f/${id}" style="text-decoration:none;display:flex;gap:14px;align-items:flex-start"><span class="choice-ico" style="width:40px;height:40px;border-radius:12px;flex:none">${window.C.ic(i, 20)}</span><span><b style="font-size:15px">${t}</b><div class="muted" style="margin-top:4px">${d}</div></span></a>`).join('')}</div>`);
+    // Tarjetas estilo Shopify (opción 2): compactas, ícono verde suave, flecha que se mueve al pasar el cursor.
+    window.C.shell('admin', `<div class="admc">${ADM.filter(([id]) => window.ROL.puedeVer(id)).map(([id, i, t, d]) => `<a class="admc-c" href="#/f/${id}"><span class="admc-ic">${window.C.ic(i, 18)}</span><span class="admc-t"><b>${t}</b><small>${d}</small></span><svg class="admc-ar" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>`).join('')}</div>`);
   }
+
   const back = '<a class="btn" href="#/f/admin" style="text-decoration:none">← Administración</a>';
 
   function admMesas() {
@@ -219,7 +210,7 @@
 
   const simple = (id, html, action = '') => () => window.C.shell(id, html(), `${back}${typeof action === 'function' ? action() : action}`);
   const EXTRA_PAGES = {
-    movimientos, facturas, propinas, descuentos, productos, modificadores, recetas, ingredientes, stock, precios, ctacte, proveedores, gastos, finanzas, indicadores, admin,
+    movimientos, facturas, propinas, descuentos, productos, recetas, ingredientes, stock, ctacte, proveedores, gastos, finanzas, indicadores, admin,
     'adm-mesas': admMesas,
     'adm-impresion': simple('adm-impresion', () => tbl(['Área', 'Impresora', 'Conexión', 'Qué imprime', 'Estado'], [['Barra', 'Epson TM-T20III', 'Red · 192.168.1.40', 'Café y bebidas', '<span class="pill p-ok">Conectada</span>'], ['Cocina', 'Epson TM-T88', 'Red · 192.168.1.41', 'Cocina, panadería, postres', '<span class="pill p-ok">Conectada</span>'], ['Caja', 'Xprinter XP-80', 'USB', 'Tickets y facturas', '<span class="pill p-warn">Sin papel</span>']]), () => btnP('Nueva área')),
     'adm-usuarios': simple('adm-usuarios', () => tbl(['Usuario', 'Rol', 'Caja', 'PIN', 'Último ingreso', 'Estado'], [['Jhon Arias', 'Administrador', 'Todas', '••••', 'Hoy', 'Activo'], ['Laura Restrepo', 'Cajera', 'Caja principal', '••••', 'Hoy', 'Activo'], ['Andrés Cárdenas', 'Mesero', '—', '••••', 'Hoy', 'Activo'], ['Camila Torres', 'Mesera', '—', '••••', 'Hoy', 'Activo'], ['Kevin Ospina', 'Domiciliario', '—', '••••', 'Hoy', 'Activo'], ['Cocina 1', 'Cocina', '—', '—', 'Hoy', 'Activo']], { status: 5 }), () => btnP('Nuevo usuario')),

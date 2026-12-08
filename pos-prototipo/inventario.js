@@ -53,6 +53,12 @@
   const COD_EJ = { coca: 'COC400', pandebono: 'PDB', 'agua-gas': 'AGG', brownie: 'BRW' };
   S.productos.forEach((p) => { if (p.codigo === undefined && COD_EJ[p.id]) p.codigo = COD_EJ[p.id]; });
   S.ingredientes.forEach((i) => { if (i.costo === undefined && COSTO_EJ[i.id] !== undefined) i.costo = COSTO_EJ[i.id]; if (!i.cod) i.cod = codDe(i.nombre); });
+  // Fichas técnicas: cómo se prepara cada producto (receta, tiempos, procedimiento, presentación).
+  const asegurarFichas = () => { if (!S.fichas) S.fichas = [{ id: 'ft-brownie', cod: 1, tipo: 'Producto', prodId: 'brownie', raciones: '12', racion: '60 g', comentarios: 'Una bandeja de 20 × 30 cm rinde 12 brownies cuadrados.',
+    ingredientes: [['Chocolate en barra', '300 g'], ['Mantequilla', '250 g'], ['Azúcar', '200 g'], ['Huevos', '4 und']], prep: '15 min', coccion: '25-30 min',
+    pasos: ['Precalentar el horno a 180 °C y engrasar la bandeja.', 'Derretir el chocolate con la mantequilla a baño María.', 'Batir los huevos con el azúcar hasta que blanqueen.', 'Mezclar el chocolate con los huevos y verter en la bandeja.', 'Hornear hasta que el centro quede húmedo y la superficie agrietada.', 'Dejar enfriar 20 minutos y cortar en 12 cuadros.'],
+    presentacion: 'En plato blanco, con un toque de azúcar glas por encima.', notas: 'No sobrehornear: el brownie sigue cocinándose fuera del horno.', equipo: 'Horno, bandeja de 20 × 30 cm, baño María, batidora.' }]; };
+  asegurarFichas();
   const esc = (t) => window.C.esc(t);
   // Después de cada cambio, las automatizaciones revisan si algo llegó a su mínimo.
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* sin almacenamiento: queda en memoria */ } if (window.AUTO) window.AUTO.chequearStock(); };
@@ -713,6 +719,7 @@
     fichaId = c.id; fd = null; render(); window.C.toast(`${n} creado · cámbiale el nombre y el código`);
   }
   function renderFicha() {
+    asegurarFichas();
     const { shell, ic, $app, toast, esc } = window.C;
     const p = prod(fichaId);
     if (!fd) { fd = { nombre: p.nombre, cat: p.cat, precio: String(p.precio), costo: p.costo ? String(p.costo) : '', area: p.area || '', codigo: p.codigo || '', activo: p.activo !== false, foto: p.foto || '', proveedor: p.proveedor || '', control: p.tipo !== 'libre', sinStock: !!p.venderSinStock, asociados: JSON.parse(JSON.stringify(p.asociados || [])), mods: JSON.parse(JSON.stringify(p.mods || [])) }; fdBase = JSON.stringify(fd); }
@@ -740,7 +747,7 @@
         <section class="pf-der">
           <h3>Elige cómo personalizar tu producto</h3>
           <div class="pf-cards">
-            <div class="pf-card"><b>Receta</b>${r ? `<p>${r.lineas.length} ${r.lineas.length === 1 ? 'ingrediente' : 'ingredientes'} · rinde ${n2(r.rinde)} ${p.plural || 'und'}${cr !== null ? ` · cuesta ${pesos(cr)} cada ${esPorc(p) ? 'porción' : 'unidad'}` : ''}.</p><div class="pf-chips">${r.lineas.slice(0, 5).map((l) => `<span>${esc(ing(l.ing).nombre)}</span>`).join('')}</div><button class="pf-btn" id="pf-rec" data-perm="inv.editar">Editar receta</button>`
+            <div class="pf-card"><b>Receta</b>${r ? `<p>${r.lineas.length} ${r.lineas.length === 1 ? 'ingrediente' : 'ingredientes'} · rinde ${n2(r.rinde)} ${p.plural || 'und'}${cr !== null ? ` · cuesta ${pesos(cr)} cada ${esPorc(p) ? 'porción' : 'unidad'}` : ''}.</p><div class="pf-chips">${r.lineas.slice(0, 5).map((l) => `<span>${esc(ing(l.ing).nombre)}</span>`).join('')}</div><div class="ft-row"><button class="pf-btn" id="pf-rec" data-perm="inv.editar">Editar receta</button><button class="pf-btn" id="pf-ft">${S.fichas.some((x) => x.prodId === p.id) ? 'Ver ficha técnica' : '+ Ficha técnica'}</button></div>`
               : `<p>Añade los ingredientes que componen este producto. Al vender se descuentan solos del inventario.</p><button class="pf-btn" id="pf-rec" data-perm="inv.crear">+ Crear receta</button>`}</div>
             <span class="pf-o">o</span>
             <div class="pf-card"><b>Productos</b><p>Asocia otros productos terminados que componen o acompañan a este producto.</p>
@@ -771,9 +778,10 @@
     $app.querySelectorAll('[data-mmax]').forEach((e) => (e.oninput = () => { fd.mods[+e.dataset.mmax].max = parseInt(e.value, 10) || 0; re(`[data-mmax="${e.dataset.mmax}"]`); }));
     $app.querySelectorAll('[data-mx]').forEach((b) => (b.onclick = () => { fd.mods.splice(+b.dataset.mx, 1); re(); }));
     $app.querySelector('#pf-rec').onclick = () => { if (JSON.stringify(fd) !== fdBase) return toast('Guarda primero los cambios del producto y luego edita la receta'); fd = null; formElaborado(p.modo || 'unidades', p.id); };
+    const pft = $app.querySelector('#pf-ft'); if (pft) pft.onclick = () => { fd = null; fichaId = null; window.INV.fichaDe(p.id); };
     $app.querySelector('#pf-del').onclick = () => {
       if (!window.ROL.can('inv.eliminar')) return;
-      window.ROL.autorizar({ titulo: `Eliminar ${p.nombre}`, perm: 'inv.eliminar', boton: 'Eliminar', detalle: `Se quita del inventario y de la carta${r ? ', junto con su receta' : ''}.` }, (quien) => {
+      window.ROL.autorizar({ titulo: `¿Eliminar ${p.nombre}?`, perm: 'inv.eliminar', boton: 'Sí, eliminar', peligro: true, detalle: `Se quita del inventario y de la carta${r ? ', junto con su receta' : ''}.` }, (quien) => {
         S.productos = S.productos.filter((x) => x.id !== p.id); S.recetas = S.recetas.filter((x) => x.producto !== p.id);
         log('Eliminado', `${p.nombre} eliminado del inventario · autorizó ${quien.nombre}`); save(); fichaId = null; fd = null; render(); toast(`${p.nombre} eliminado`);
       });
@@ -811,22 +819,27 @@
       <ol>${pasos.map(([t, ok, id, cta], k) => `<li class="${ok ? 'done' : k === next ? 'now' : ''}"><span class="inv-step">${ok ? '✓' : k + 1}</span><span>${t}</span>${k === next ? `<button class="btn btn-sm btn-primary" data-g="${id}">${cta}</button>` : ''}</li>`).join('')}</ol></details>`;
   }
 
+  // Acciones de cada fila como íconos (opción 2, estilo Fudo): agregar, editar, clonar, eliminar.
+  const ICO = { plus: 'M12 5v14M5 12h14', edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', ajuste: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4' };
+  const ib = (attr, ico, t, cls = '') => `<button class="ig ${cls}" ${attr} title="${t}" aria-label="${t}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICO[ico]}"/></svg></button>`;
+  const accProd = (p) => (p.tipo === 'directo' ? ib(`data-ep="${p.id}" data-perm="inv.entrada"`, 'plus', 'Agregar existencias', 'add') : p.tipo === 'elaborado' ? ib(`data-pr="${p.id}" data-perm="inv.produccion"`, 'plus', 'Registrar producción', 'add') : '')
+    + ib(`data-ficha="${p.id}" data-perm="inv.editar"`, 'edit', 'Editar') + ib(`data-clonar="${p.id}" data-perm="inv.crear"`, 'copy', 'Clonar') + ib(`data-pdel="${p.id}" data-perm="inv.eliminar"`, 'trash', 'Eliminar', 'del');
   function filas() {
     const out = [];
     S.productos.forEach((p) => {
       if (p.tipo === 'libre') {
-        out.push({ pid: p.id, grupo: 'productos', nombre: p.nombre, sub: `${p.codigo ? `Cód. ${p.codigo} · ` : ''}${p.cat} · ${pesos(p.precio)} · ${impTxt(p)}${p.activo === false ? ' · Inactivo' : ''}`, bajo: false, tipo: '<span class="pill p-mute">Sin conteo</span>', hay: '<span class="muted">No lleva conteo</span>', prep: '<span class="muted">No aplica</span>', estado: '<span class="pill p-ok"><span class="dot"></span>Siempre disponible</span>', acc: ` <button class="btn btn-sm btn-ghost inv-del" data-pdel="${p.id}" data-perm="inv.eliminar">Eliminar</button>` });
+        out.push({ pid: p.id, grupo: 'productos', nombre: p.nombre, sub: `${p.codigo ? `Cód. ${p.codigo}` : ''}${p.activo === false ? `${p.codigo ? ' · ' : ''}Inactivo` : ''}`, bajo: false, tipo: '<span class="pill p-mute">Sin conteo</span>', hay: '<span class="muted">No lleva conteo</span>', prep: '<span class="muted">No aplica</span>', estado: '<span class="pill p-ok"><span class="dot"></span>Siempre disponible</span>', acc: accProd(p) });
         return;
       }
       const cap = p.tipo === 'elaborado' ? capacidad(p.id) : null;
       const bajo = p.tipo === 'directo' ? p.stock < p.min : p.stock === 0;
       out.push({
-        pid: p.id, grupo: 'productos', nombre: p.nombre, sub: `${p.codigo ? `Cód. ${p.codigo} · ` : ''}${p.cat} · ${pesos(p.precio)} · ${impTxt(p)}${p.activo === false ? ' · Inactivo' : ''}`, bajo,
+        pid: p.id, grupo: 'productos', nombre: p.nombre, sub: `${p.codigo ? `Cód. ${p.codigo}` : ''}${p.activo === false ? `${p.codigo ? ' · ' : ''}Inactivo` : ''}`, bajo,
         tipo: `<span class="pill ${p.tipo === 'directo' ? 'p-mute' : esPorc(p) ? 'p-warn' : 'p-violet'}">${tipoTxt(p)}</span>`,
         hay: p.tipo === 'directo' ? `<b class="num inv-n">${p.stock}</b> und<div class="muted inv-lim">listas para vender</div>` : `<b class="num inv-n">${p.stock}</b> ${p.plural}<div class="muted inv-lim">${esPorc(p) && p.stock ? `listas para vender · ${Math.floor(p.stock / receta(p.id).rinde) ? `${lote(p, Math.floor(p.stock / receta(p.id).rinde))}${p.stock % receta(p.id).rinde ? ` y ${p.stock % receta(p.id).rinde} porc.` : ''}` : 'menos de 1 ' + p.entero}` : 'listas para vender'}</div>`,
         prep: p.tipo === 'directo' ? '<span class="muted">No aplica</span>' : !cap ? '<span class="muted">Sin receta</span>' : `<b class="inv-prep ${cap.unidades ? '' : 'zero'}">Puedes preparar ${esPorc(p) ? `${lote(p, cap.tandas)} (${cap.unidades} porciones)` : `${cap.unidades} ${p.plural}`}</b><div class="muted inv-lim">Ingrediente limitante: ${cap.limitante.nombre.toLowerCase()}</div>`,
         estado: p.tipo === 'directo' ? (bajo ? `<span class="pill p-bad"><span class="dot"></span>Bajo · mín. ${p.min}</span>` : '<span class="pill p-ok"><span class="dot"></span>OK</span>') : (p.stock === 0 ? `<span class="pill p-warn"><span class="dot"></span>Sin ${p.plural} listas</span>` : '<span class="pill p-ok"><span class="dot"></span>OK</span>'),
-        acc: p.tipo === 'directo' ? `<button class="btn btn-sm" data-ep="${p.id}" data-perm="inv.entrada">Agregar</button> <button class="btn btn-sm btn-ghost inv-del" data-pdel="${p.id}" data-perm="inv.eliminar">Eliminar</button>` : `<button class="btn btn-sm" data-pr="${p.id}" data-perm="inv.produccion">Producir</button> <button class="btn btn-sm btn-ghost" data-vr="${p.id}">Receta</button> <button class="btn btn-sm btn-ghost inv-del" data-pdel="${p.id}" data-perm="inv.eliminar">Eliminar</button>`,
+        acc: accProd(p),
       });
     });
     S.ingredientes.forEach((i) => {
@@ -836,7 +849,7 @@
         tipo: '<span class="pill p-info">Ingrediente</span>',
         hay: `<b class="num inv-n">${fmt(i.stock, i.base)}</b>`, prep: '<span class="muted">—</span>',
         estado: bajo ? `<span class="pill p-bad"><span class="dot"></span>Bajo · mín. ${fmt(i.min, i.base)}</span>` : '<span class="pill p-ok"><span class="dot"></span>OK</span>',
-        acc: `<button class="btn btn-sm" data-en="${i.id}" data-perm="inv.entrada">Agregar</button> <button class="btn btn-sm" data-aj="${i.id}" data-perm="inv.ajustar">Ajustar</button>`,
+        acc: ib(`data-en="${i.id}" data-perm="inv.entrada"`, 'plus', 'Agregar existencias', 'add') + ib(`data-aj="${i.id}" data-perm="inv.ajustar"`, 'ajuste', 'Ajustar conteo'),
       });
     });
     return out;
@@ -854,7 +867,7 @@
     const q = busca.trim().toLowerCase();
     const vis = all.filter((f) => (filtro === 'todo' || f.grupo === filtro || (filtro === 'bajo' && f.bajo)) && (!q || f.nombre.toLowerCase().includes(q)));
     const tabla = vis.length ? `<div class="card"><div class="table-wrap"><table class="t inv-t"><thead><tr><th>Artículo</th><th>Tipo</th><th>En inventario</th><th>Puedes preparar</th><th>Estado</th><th></th></tr></thead><tbody>
-      ${vis.map((f) => `<tr class="${f.bajo ? 'inv-low' : ''}"><td>${f.pid ? `<button class="inv-nm" data-ficha="${f.pid}" title="Ver el producto"><b>${f.nombre}</b><span class="muted">${f.sub}</span></button>` : `<b>${f.nombre}</b><div class="muted" style="font-size:12px">${f.sub}</div>`}</td><td>${f.tipo}</td><td>${f.hay}</td><td>${f.prep}</td><td>${f.estado}</td><td class="r"><div class="inv-acts">${f.pid ? `<button class="inv-ib" data-ficha="${f.pid}" data-perm="inv.editar" title="Editar producto" aria-label="Editar ${f.nombre}">✎</button><button class="inv-ib" data-clonar="${f.pid}" data-perm="inv.crear" title="Clonar producto" aria-label="Clonar ${f.nombre}">⧉</button>` : ''}${f.acc}</div></td></tr>`).join('')}
+      ${vis.map((f) => `<tr class="${f.bajo ? 'inv-low' : ''}"><td>${f.pid ? `<button class="inv-nm" data-ficha="${f.pid}" title="Ver el producto"><b>${f.nombre}</b><span class="muted">${f.sub}</span></button>` : `<b>${f.nombre}</b><div class="muted" style="font-size:12px">${f.sub}</div>`}</td><td>${f.tipo}</td><td>${f.hay}</td><td>${f.prep}</td><td>${f.estado}</td><td class="r"><div class="inv-acts">${f.acc}</div></td></tr>`).join('')}
       </tbody></table></div></div>` : `<div class="card placeholder"><b>No hay nada con ese filtro</b><p>Cambia el filtro o usa "Agregar inventario".</p></div>`;
     shell('inventario', `${guia()}
       <div class="stats">
@@ -884,7 +897,7 @@
     $app.querySelectorAll('[data-pdel]').forEach((b) => (b.onclick = () => {
       const p = prod(b.dataset.pdel);
       if (!window.ROL.can('inv.eliminar')) return;
-      window.ROL.autorizar({ titulo: `Eliminar ${p.nombre}`, perm: 'inv.eliminar', boton: 'Eliminar',
+      window.ROL.autorizar({ titulo: `¿Eliminar ${p.nombre}?`, perm: 'inv.eliminar', boton: 'Sí, eliminar', peligro: true,
         detalle: `Se quita del inventario y del POS${receta(p.id) ? ', junto con su receta' : ''}. ${p.stock > 0 && p.tipo !== 'libre' ? `Tiene <b>${p.stock}</b> ${p.tipo === 'elaborado' ? p.plural : 'und'} en existencia que se pierden del conteo.` : ''} Los ingredientes no se tocan.` },
         (quien) => {
           S.productos = S.productos.filter((x) => x.id !== p.id); S.recetas = S.recetas.filter((r) => r.producto !== p.id);
@@ -937,6 +950,102 @@
         };
       });
   }
+
+  // ---------- Ficha técnica: cómo se hace cada producto ----------
+  let ftEdit = null, ftQ = '';
+  const ftNueva = (prodId) => {
+    const p = prod(prodId), r = p ? receta(p.id) : null;
+    return { id: null, cod: Math.max(0, ...S.fichas.map((f) => f.cod)) + 1, tipo: 'Producto', prodId: prodId || '', raciones: r ? String(r.rinde) : '', racion: '', comentarios: '',
+      ingredientes: r ? r.lineas.map((l) => [ing(l.ing).nombre, l.sc ? 'Al gusto' : fmt(toBase(l.q, l.u), ing(l.ing).base)]) : [['', '']], prep: '', coccion: '', pasos: [''], presentacion: '', notas: '', equipo: '' };
+  };
+  const ftNombre = (f) => (prod(f.prodId) || {}).nombre || 'Producto eliminado';
+  const ftDoc = (f) => {
+    const p = prod(f.prodId) || {}, fila = (k, v) => (v ? `<tr><th>${k}</th><td>${esc(v)}</td></tr>` : '');
+    return `<div class="ftd"><h1>Ficha técnica: ${esc(ftNombre(f))}</h1>
+      <table class="ftd-kv">${fila('Categoría', p.cat)}${fila('N° de raciones', f.raciones)}${fila('Tamaño de la ración', f.racion)}${fila('Comentarios', f.comentarios)}</table>
+      <h2>Receta</h2><table class="ftd-t"><thead><tr><th>Ingredientes</th><th>Cantidad neta</th></tr></thead><tbody>${f.ingredientes.filter(([n]) => n.trim()).map(([n, c]) => `<tr><td>${esc(n)}</td><td>${esc(c)}</td></tr>`).join('')}</tbody></table>
+      <h2>Detalles de elaboración</h2><table class="ftd-kv">${fila('Tiempo de preparación', f.prep)}${fila('Tiempo de cocción', f.coccion)}</table>
+      ${f.pasos.some((x) => x.trim()) ? `<h2>Procedimiento</h2><ol>${f.pasos.filter((x) => x.trim()).map((x) => `<li>${esc(x)}</li>`).join('')}</ol>` : ''}
+      ${f.presentacion ? `<h2>Presentación</h2><p>${esc(f.presentacion)}</p>` : ''}${f.notas ? `<h2>Notas adicionales</h2><p>${esc(f.notas)}</p>` : ''}${f.equipo ? `<h2>Equipamiento necesario</h2><p>${esc(f.equipo)}</p>` : ''}</div>`;
+  };
+  function ftImprimir(f) {
+    modal(`Ficha técnica: ${esc(ftNombre(f))}`, `<div class="ftd-paper">${ftDoc(f)}</div>`, `<button class="btn btn-primary" id="ft-pr">${window.C.ic('print', 16)} Imprimir o guardar PDF</button>`, ($m) => {
+      $m.querySelector('#ft-pr').onclick = () => { const h = document.createElement('div'); h.id = 'print-host'; h.className = 'ft-print'; h.innerHTML = ftDoc(f); document.body.appendChild(h); window.print(); h.remove(); };
+    }, true);
+  }
+  function fichaTecnica() {
+    asegurarFichas();
+    const { shell, ic, $app, toast } = window.C;
+    if (ftEdit) return ftEditor();
+    const q = ftQ.trim().toLowerCase(), lista = S.fichas.filter((f) => !q || ftNombre(f).toLowerCase().includes(q) || String(f.cod) === q);
+    shell('ficha-tecnica', `<div class="ft">
+      <div class="ft-h"><h3>Ficha técnica</h3><button class="btn btn-primary" id="ft-new" data-perm="inv.crear">${ic('plus', 16)} Crear ficha técnica</button></div>
+      <div class="ft-f">${ic('search', 18)}<label for="ft-q">Filtrar por ficha técnica:</label><input class="input" id="ft-q" value="${esc(ftQ)}" autocomplete="off"></div>
+      <div class="card"><table class="t ft-t"><thead><tr><th>Cód.</th><th>Tipo</th><th>Nombre</th><th class="r">Acciones</th></tr></thead><tbody>
+        ${lista.length ? lista.map((f) => `<tr><td>${f.cod}</td><td>${f.tipo}</td><td><b>${esc(ftNombre(f))}</b></td><td class="r"><div class="ft-acc"><button data-ftp="${f.id}" title="Imprimir" aria-label="Imprimir ficha de ${esc(ftNombre(f))}">${ic('print', 18)}</button><button data-fto="${f.id}" title="Abrir y editar" aria-label="Abrir ficha de ${esc(ftNombre(f))}">↗</button><button data-ftd="${f.id}" data-perm="inv.eliminar" title="Eliminar" aria-label="Eliminar ficha de ${esc(ftNombre(f))}">${ic('trash', 18)}</button></div></td></tr>`).join('')
+          : `<tr><td colspan="4" class="muted" style="padding:22px;text-align:center">${S.fichas.length ? 'No hay fichas con ese nombre.' : 'Aún no hay fichas técnicas. Crea la primera para explicar cómo se prepara un producto.'}</td></tr>`}
+      </tbody></table></div></div>`);
+    const qi = $app.querySelector('#ft-q'); qi.oninput = () => { ftQ = qi.value; const pos = qi.selectionStart; fichaTecnica(); const n = $app.querySelector('#ft-q'); n.focus(); n.setSelectionRange(pos, pos); };
+    $app.querySelector('#ft-new').onclick = () => { ftEdit = ftNueva(''); fichaTecnica(); };
+    $app.querySelectorAll('[data-ftp]').forEach((b) => (b.onclick = () => ftImprimir(S.fichas.find((f) => f.id === b.dataset.ftp))));
+    $app.querySelectorAll('[data-fto]').forEach((b) => (b.onclick = () => { ftEdit = JSON.parse(JSON.stringify(S.fichas.find((f) => f.id === b.dataset.fto))); fichaTecnica(); }));
+    $app.querySelectorAll('[data-ftd]').forEach((b) => (b.onclick = () => {
+      const f = S.fichas.find((x) => x.id === b.dataset.ftd);
+      window.ROL.autorizar({ titulo: `¿Eliminar la ficha de ${ftNombre(f)}?`, perm: 'inv.eliminar', boton: 'Sí, eliminar', peligro: true, detalle: 'Se borra solo la ficha técnica; el producto y su receta quedan igual.' }, () => { S.fichas = S.fichas.filter((x) => x !== f); save(); fichaTecnica(); toast('Ficha técnica eliminada'); });
+    }));
+  }
+  function ftEditor() {
+    const { shell, ic, $app, toast } = window.C, f = ftEdit;
+    const libres = S.productos.filter((p) => p.id === f.prodId || !S.fichas.some((x) => x.prodId === p.id && x.id !== f.id));
+    const campo = (k, t, ph, area) => `<div class="ft-c"><label for="ft-${k}">${t}</label>${area ? `<textarea class="input" id="ft-${k}" data-k="${k}" rows="2" placeholder="${ph}">${esc(f[k])}</textarea>` : `<input class="input" id="ft-${k}" data-k="${k}" value="${esc(f[k])}" placeholder="${ph}">`}</div>`;
+    shell('ficha-tecnica', `<div class="pf ft-ed">
+      <div class="pf-top"><button class="pf-back" id="ft-back" aria-label="Volver a las fichas">${ic('arrow', 22)}</button><h2>${f.id ? 'Ficha técnica:' : 'Nueva ficha técnica'} <b>${f.prodId ? esc(ftNombre(f)) : ''}</b></h2><span class="sp"></span>${f.id ? `<button class="btn" id="ft-ver">${ic('print', 16)} Ver e imprimir</button>` : ''}</div>
+      <div class="ft-body">
+        <section><h3>Datos</h3>
+          <div class="ft-c"><label for="ft-prod">Producto <i>*</i></label><select class="input" id="ft-prod"><option value="">Elige el producto</option>${libres.map((p) => `<option value="${p.id}" ${p.id === f.prodId ? 'selected' : ''}>${esc(p.nombre)} · ${esc(p.cat)}</option>`).join('')}</select></div>
+          <div class="ft-2">${campo('raciones', 'N° de raciones', 'Ej.: 8')}${campo('racion', 'Tamaño de la ración', 'Ej.: 200 g')}</div>
+          ${campo('comentarios', 'Comentarios', 'Ej.: Rinde 8 porciones triangulares.', true)}
+          <h3>Receta</h3>
+          <div class="ft-ings">${f.ingredientes.map(([n, c], k) => `<div class="ft-ing"><input class="input" data-in="${k}" value="${esc(n)}" placeholder="Ingrediente" aria-label="Ingrediente ${k + 1}"><input class="input" data-ic="${k}" value="${esc(c)}" placeholder="Cantidad neta" aria-label="Cantidad del ingrediente ${k + 1}"><button class="pf-x" data-ix="${k}" aria-label="Quitar ingrediente">✕</button></div>`).join('')}</div>
+          <div class="ft-row"><button class="pf-link" id="ft-ing">+ Ingrediente</button>${prod(f.prodId) && receta(f.prodId) ? '<button class="pf-link" id="ft-sync">Traer de la receta del inventario</button>' : ''}</div>
+          <h3>Detalles de elaboración</h3>
+          <div class="ft-2">${campo('prep', 'Tiempo de preparación', 'Ej.: 10 min')}${campo('coccion', 'Tiempo de cocción', 'Ej.: 3-5 min')}</div>
+        </section>
+        <section><h3>Procedimiento</h3>
+          <ol class="ft-pasos">${f.pasos.map((x, k) => `<li><textarea class="input" data-p="${k}" rows="2" placeholder="Paso ${k + 1}" aria-label="Paso ${k + 1}">${esc(x)}</textarea><button class="pf-x" data-px="${k}" aria-label="Quitar paso ${k + 1}">✕</button></li>`).join('')}</ol>
+          <button class="pf-link" id="ft-paso">+ Paso</button>
+          ${campo('presentacion', 'Presentación', 'Ej.: Sobre tabla de madera, cortada en 8 porciones.', true)}
+          ${campo('notas', 'Notas adicionales', 'Ej.: Rotar la pizza a mitad de la cocción.', true)}
+          ${campo('equipo', 'Equipamiento necesario', 'Ej.: Horno, pala de madera, cortador.', true)}
+        </section>
+      </div>
+      <div class="pf-foot"><button class="btn pf-save" id="ft-save" data-perm="inv.crear">Guardar</button><button class="btn" id="ft-cancel">Cancelar</button><span class="pf-msg" id="ft-msg"></span></div></div>`);
+    const re = (sel) => { const el = sel && $app.querySelector(sel), pos = el && el.selectionStart; ftEditor(); const n = sel && $app.querySelector(sel); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { /* select */ } } };
+    const salir = () => { ftEdit = null; fichaTecnica(); };
+    $app.querySelector('#ft-back').onclick = salir; $app.querySelector('#ft-cancel').onclick = salir;
+    $app.querySelectorAll('[data-k]').forEach((e) => (e.oninput = () => (f[e.dataset.k] = e.value)));
+    $app.querySelector('#ft-prod').onchange = (e) => { const fresca = ftNueva(e.target.value); f.prodId = e.target.value; if (!f.ingredientes.some(([n]) => n.trim())) f.ingredientes = fresca.ingredientes; if (!f.raciones) f.raciones = fresca.raciones; re(); };
+    $app.querySelectorAll('[data-in]').forEach((e) => (e.oninput = () => (f.ingredientes[+e.dataset.in][0] = e.value)));
+    $app.querySelectorAll('[data-ic]').forEach((e) => (e.oninput = () => (f.ingredientes[+e.dataset.ic][1] = e.value)));
+    $app.querySelectorAll('[data-ix]').forEach((b) => (b.onclick = () => { f.ingredientes.splice(+b.dataset.ix, 1); if (!f.ingredientes.length) f.ingredientes.push(['', '']); re(); }));
+    $app.querySelector('#ft-ing').onclick = () => { f.ingredientes.push(['', '']); re(`[data-in="${f.ingredientes.length - 1}"]`); };
+    const sy = $app.querySelector('#ft-sync'); if (sy) sy.onclick = () => { f.ingredientes = ftNueva(f.prodId).ingredientes; re(); toast('Ingredientes traídos de la receta del inventario'); };
+    $app.querySelectorAll('[data-p]').forEach((e) => (e.oninput = () => (f.pasos[+e.dataset.p] = e.value)));
+    $app.querySelectorAll('[data-px]').forEach((b) => (b.onclick = () => { f.pasos.splice(+b.dataset.px, 1); if (!f.pasos.length) f.pasos.push(''); re(); }));
+    $app.querySelector('#ft-paso').onclick = () => { f.pasos.push(''); re(`[data-p="${f.pasos.length - 1}"]`); };
+    const ver = $app.querySelector('#ft-ver'); if (ver) ver.onclick = () => ftImprimir(f);
+    $app.querySelector('#ft-save').onclick = () => {
+      if (!f.prodId) return ($app.querySelector('#ft-msg').innerHTML = '<span class="pf-err">Elige el producto de la ficha.</span>');
+      const nueva = !f.id; if (nueva) f.id = 'ft-' + Date.now().toString(36);
+      S.fichas = nueva ? [...S.fichas, JSON.parse(JSON.stringify(f))] : S.fichas.map((x) => (x.id === f.id ? JSON.parse(JSON.stringify(f)) : x));
+      log('Ficha técnica', `${nueva ? 'Se creó' : 'Se editó'} la ficha técnica de ${ftNombre(f)}`); save();
+      toast(`Ficha técnica de ${ftNombre(f)} guardada`); ftEdit = null; fichaTecnica();
+    };
+  }
+  window.EXTRA_PAGES['ficha-tecnica'] = fichaTecnica;
+  window.EXTRA_TITLES['ficha-tecnica'] = ['Ficha técnica', 'Productos'];
+  // Desde la ficha del producto: abrir o crear su ficha técnica.
+  window.INV.fichaDe = (prodId) => { asegurarFichas(); const f = S.fichas.find((x) => x.prodId === prodId); ftEdit = f ? JSON.parse(JSON.stringify(f)) : ftNueva(prodId); location.hash = '#/f/ficha-tecnica'; };
 
   window.EXTRA_PAGES.inventario = render;
   window.EXTRA_TITLES.inventario = ['Inventario', 'Productos'];
