@@ -8,6 +8,7 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 import { Icon } from '@/components/Icon';
 import { useAuthBrand, BrandMark, BrandAuthTheme } from '@/components/AuthBrand';
 import { RefCapture } from '@/components/RefCapture';
+import { PhoneInput, PAISES, paisDelTelefono, telefonoConIndicativo } from '@/components/PhoneInput';
 import {
   BUSINESS_CATEGORIES,
   DEFAULT_CATEGORY_SLUG,
@@ -97,6 +98,8 @@ function ActivarInner() {
     brandName: '',
     email: '',
     whatsappPhone: '',
+    // País del negocio (ISO). Antes no se preguntaba y todo negocio nacía en CO.
+    country: '',
     password: '',
     businessCategorySlug: DEFAULT_CATEGORY_SLUG,
     accept: false,
@@ -144,7 +147,12 @@ function ActivarInner() {
                 return { nombre: n, apellido: resto.join(' ') };
               })()
             : {}),
-          whatsappPhone: f.whatsappPhone || d.buyerPhone || '',
+          whatsappPhone:
+            f.whatsappPhone || telefonoConIndicativo(d.buyerPhone ?? '', d.buyerCountry),
+          // El país del pago preselecciona el del negocio; lo puede cambiar.
+          country:
+            f.country ||
+            (PAISES.some((p) => p.code === d.buyerCountry) ? (d.buyerCountry as string) : ''),
         }));
         if (d.periodicity) {
           const map: Record<string, PlanPeriodId> = {
@@ -373,6 +381,7 @@ function ActivarInner() {
           fullName: `${form.nombre.trim()} ${form.apellido.trim()}`,
           brandName: form.brandName,
           whatsappPhone: form.whatsappPhone || undefined,
+          country: form.country || undefined,
           businessCategorySlug: form.businessCategorySlug,
           referralCode,
           plan: 'elite',
@@ -410,6 +419,7 @@ function ActivarInner() {
     form.apellido.trim().length >= 2 &&
     form.brandName.trim().length >= 2 &&
     /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email) &&
+    !!form.country &&
     form.password.length >= 8;
 
   return (
@@ -551,15 +561,40 @@ function ActivarInner() {
                 </div>
               </div>
               <div>
-                <label className="label">WhatsApp del negocio (opcional)</label>
-                <input
+                <label className="label">País del negocio</label>
+                <select
                   className="input"
-                  placeholder="+57 300 000 0000"
+                  value={form.country}
+                  onChange={(e) => setForm({ ...form, country: e.target.value })}
+                  required
+                >
+                  <option value="" disabled>
+                    Elige el país
+                  </option>
+                  {[...PAISES]
+                    .sort((a, b) => a.name.localeCompare(b.name, 'es'))
+                    .map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.flag} {p.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
+                <label className="label">WhatsApp del negocio (opcional)</label>
+                {/* La bandera sigue al país del negocio mientras el número esté
+                    vacío; si eligen primero la bandera, de ahí sale el país. */}
+                <PhoneInput
                   value={form.whatsappPhone}
-                  onChange={(e) =>
-                    setForm({ ...form, whatsappPhone: e.target.value })
+                  defaultCountry={form.country || undefined}
+                  placeholder="300 000 0000"
+                  onChange={(v) =>
+                    setForm((f) => ({
+                      ...f,
+                      whatsappPhone: v,
+                      country: f.country || (v ? paisDelTelefono(v) ?? '' : ''),
+                    }))
                   }
-                  autoComplete="tel"
                 />
                 <div className="text-xs text-mute mt-1.5">
                   Se puede agregar después.

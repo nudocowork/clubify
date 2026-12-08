@@ -1185,6 +1185,8 @@ export class AuthService {
     found: boolean;
     buyerName?: string | null;
     buyerPhone?: string | null;
+    /** País del pago (ISO alfa-2): preselecciona el país en /activar. */
+    buyerCountry?: string | null;
     productName?: string | null;
     purchaseValue?: number | null;
     purchaseCurrency?: string | null;
@@ -1267,7 +1269,11 @@ export class AuthService {
     return {
       found: true,
       buyerName: buyer?.name ?? null,
+      // Hotmart manda el teléfono con el indicativo pegado y sin «+»
+      // («57300…»); /activar lo separa con este país.
       buyerPhone: buyer?.checkout_phone ?? buyer?.phone ?? null,
+      buyerCountry:
+        raw?.data?.purchase?.checkout_country?.iso ?? buyer?.address?.country_iso ?? null,
       productName: productName || null,
       purchaseValue: value,
       purchaseCurrency,
@@ -1287,6 +1293,8 @@ export class AuthService {
     found: boolean;
     buyerName?: string | null;
     buyerPhone?: string | null;
+    /** País del pago (ISO alfa-2): preselecciona el país en /activar. */
+    buyerCountry?: string | null;
     productName?: string | null;
     purchaseValue?: number | null;
     purchaseCurrency?: string | null;
@@ -1315,6 +1323,7 @@ export class AuthService {
       found: true,
       buyerName: name,
       buyerPhone: phone,
+      buyerCountry: (cd?.address?.country as string | undefined) ?? null,
       productName: null,
       purchaseValue: value,
       purchaseCurrency: currency,
@@ -1408,6 +1417,8 @@ export class AuthService {
     fullName: string;
     brandName: string;
     whatsappPhone?: string;
+    /** País del negocio (ISO alfa-2). Sin él queda el default de la base, CO. */
+    country?: string;
     referralCode?: string;
     plan?: string;
     /** Periodicidad elegida en la landing. Informativo (no afecta billing). */
@@ -1490,6 +1501,11 @@ export class AuthService {
             slug,
             email,
             whatsappPhone: dto.whatsappPhone?.trim() || null,
+            // Antes todo negocio nacía en CO aunque fuera de México: /activar no
+            // preguntaba el país. Sin dato se deja el default de la columna.
+            ...(dto.country && /^[A-Za-z]{2}$/.test(dto.country)
+              ? { country: dto.country.toUpperCase() }
+              : {}),
             businessCategorySlug,
             status: 'TRIAL',
             planId: defaultPlan.id,

@@ -59,6 +59,37 @@ function paisDelPrefijo(cleaned: string): Country | undefined {
     .find((c) => cleaned.startsWith(c.dial));
 }
 
+/** La misma lista de países, para un selector de «País del negocio» que
+ *  coincida con las banderas del teléfono. */
+export const PAISES: ReadonlyArray<Pick<Country, 'code' | 'flag' | 'name' | 'dial'>> = COUNTRIES;
+
+/** País (ISO) de un teléfono «+57 300…». Con +1 gana el marcado `primary` (US). */
+export function paisDelTelefono(valor: string): string | null {
+  const v = (valor ?? '').replace(/[^\d+]/g, '');
+  const m = COUNTRIES.filter((c) => v.startsWith(c.dial));
+  if (!m.length) return null;
+  const max = Math.max(...m.map((c) => c.dial.length));
+  const mismos = m.filter((c) => c.dial.length === max);
+  return (mismos.find((c) => c.primary) ?? mismos[0]).code;
+}
+
+/**
+ * Un teléfono sin «+» de una pasarela, con su indicativo. Hotmart manda
+ * `checkout_phone` como «573001234567»: el indicativo va pegado y sin «+», y
+ * sin esto el campo lo mostraba como «+57 573001234567».
+ */
+export function telefonoConIndicativo(crudo: string, paisIso?: string | null): string {
+  const v = (crudo ?? '').trim();
+  if (!v || v.startsWith('+') || !paisIso) return v;
+  const pais = COUNTRIES.find((c) => c.code === paisIso.toUpperCase());
+  if (!pais) return v;
+  const digitos = v.replace(/\D/g, '');
+  const dial = pais.dial.slice(1);
+  // Solo se quita si después queda un número local plausible (7+ dígitos).
+  const local = digitos.startsWith(dial) && digitos.length - dial.length >= 7 ? digitos.slice(dial.length) : digitos;
+  return `${pais.dial} ${local}`;
+}
+
 /**
  * Lo que se guarda en el campo del número. Si el cliente escribió el
  * indicativo a mano («507 66793699» con la bandera ya en +507) se le quita;

@@ -88,6 +88,8 @@ class SignupDto {
   @IsString() @MinLength(2) fullName!: string;
   @IsString() @MinLength(2) brandName!: string;
   @IsOptional() @IsString() whatsappPhone?: string;
+  /** País del negocio, ISO alfa-2 (CO, MX…). Opcional: clientes viejos no lo mandan. */
+  @IsOptional() @Matches(/^[A-Za-z]{2}$/) country?: string;
   @IsOptional() @IsString() referralCode?: string;
   @IsOptional() @IsString() plan?: string;
   // Periodicidad elegida en la landing (Mensual/Trimestral/Semestral/Anual).
