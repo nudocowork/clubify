@@ -169,39 +169,47 @@ export default function MenuBookAdminPage() {
 
   function elegirLibro(b: MenuBookExtra | null) {
     setActiveBook(b);
+    // Si se estaba renombrando, era el libro anterior.
+    setEditandoLibro(null);
     // Cada libro tiene su enlace: el QR generado era del anterior.
     setQrPng(null);
     setQrOpen(false);
   }
 
-  async function crearLibro() {
-    const nombre = window.prompt('Nombre del nuevo menú libro (por ejemplo «Bebidas» o «Carta de vinos»):');
-    if (!nombre?.trim()) return;
-    try {
-      const nuevo = await api<MenuBookExtra>('/catalog/menu-book/books', {
-        method: 'POST',
-        body: JSON.stringify({ name: nombre.trim() }),
-      });
-      await loadBooks();
-      elegirLibro(nuevo);
-      toast('Menú libro creado', 'success');
-    } catch (e: any) {
-      toast(e.message || t('errorCouldNotSave'), 'error');
-    }
-  }
+  // Nombre que se está escribiendo: para un libro nuevo (`nuevo`) o para
+  // renombrar el elegido (`renombrar`). null = no se está editando.
+  const [editandoLibro, setEditandoLibro] = useState<'nuevo' | 'renombrar' | null>(null);
+  const [nombreLibro, setNombreLibro] = useState('');
+  const [guardandoLibro, setGuardandoLibro] = useState(false);
 
-  async function renombrarLibro(b: MenuBookExtra) {
-    const nombre = window.prompt('Nuevo nombre del menú libro. El enlace y el QR no cambian:', b.name);
-    if (!nombre?.trim() || nombre.trim() === b.name) return;
+  async function guardarNombreLibro() {
+    const nombre = nombreLibro.trim();
+    if (!nombre || !editandoLibro) return;
+    setGuardandoLibro(true);
     try {
-      const actualizado = await api<MenuBookExtra>(`/catalog/menu-book/books/${b.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ name: nombre.trim() }),
-      });
-      await loadBooks();
-      setActiveBook(actualizado);
+      if (editandoLibro === 'nuevo') {
+        const nuevo = await api<MenuBookExtra>('/catalog/menu-book/books', {
+          method: 'POST',
+          body: JSON.stringify({ name: nombre }),
+        });
+        await loadBooks();
+        elegirLibro(nuevo);
+        toast('Menú libro creado', 'success');
+      } else if (activeBook) {
+        const actualizado = await api<MenuBookExtra>(`/catalog/menu-book/books/${activeBook.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ name: nombre }),
+        });
+        await loadBooks();
+        setActiveBook(actualizado);
+        toast('Nombre guardado', 'success');
+      }
+      setEditandoLibro(null);
+      setNombreLibro('');
     } catch (e: any) {
       toast(e.message || t('errorCouldNotSave'), 'error');
+    } finally {
+      setGuardandoLibro(false);
     }
   }
 
@@ -559,16 +567,55 @@ export default function MenuBookAdminPage() {
                 </button>
               );
             })}
-            {books.length + 1 < MAX_LIBROS && (
+            {books.length + 1 < MAX_LIBROS && editandoLibro !== 'nuevo' && (
               <button
                 type="button"
-                onClick={crearLibro}
+                onClick={() => {
+                  setEditandoLibro('nuevo');
+                  setNombreLibro('');
+                }}
                 className="px-3 py-1.5 text-sm font-medium rounded-lg border border-dashed border-line2 text-mute hover:bg-bg2"
               >
                 + Nuevo menú libro
               </button>
             )}
           </div>
+          {editandoLibro && (
+            <div className="mt-3 flex gap-2 flex-wrap">
+              <input
+                autoFocus
+                value={nombreLibro}
+                onChange={(e) => setNombreLibro(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') guardarNombreLibro();
+                  if (e.key === 'Escape') setEditandoLibro(null);
+                }}
+                maxLength={60}
+                aria-label="Nombre del menú libro"
+                placeholder={
+                  editandoLibro === 'nuevo'
+                    ? 'Nombre del nuevo menú libro, por ejemplo «Bebidas»'
+                    : 'Nuevo nombre (el enlace y el QR no cambian)'
+                }
+                className="flex-1 min-w-[220px] px-3 py-2 text-sm rounded-md border border-line2 focus:outline-none focus:ring-2 focus:ring-brand"
+              />
+              <button
+                type="button"
+                onClick={guardarNombreLibro}
+                disabled={guardandoLibro || !nombreLibro.trim()}
+                className="btn-primary text-sm whitespace-nowrap disabled:opacity-50"
+              >
+                {guardandoLibro ? 'Guardando…' : editandoLibro === 'nuevo' ? 'Crear menú libro' : 'Guardar nombre'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditandoLibro(null)}
+                className="btn-ghost text-sm"
+              >
+                Cancelar
+              </button>
+            </div>
+          )}
           <div className="mt-3 flex items-center gap-2 flex-wrap text-xs">
             <span className="text-mute">Enlace:</span>
             <code className="px-1.5 py-0.5 bg-bg2 rounded break-all">{bookUrl}</code>
@@ -587,7 +634,10 @@ export default function MenuBookAdminPage() {
                 <button
                   type="button"
                   className="text-mute font-semibold hover:underline"
-                  onClick={() => renombrarLibro(activeBook)}
+                  onClick={() => {
+                    setEditandoLibro('renombrar');
+                    setNombreLibro(activeBook.name);
+                  }}
                 >
                   Renombrar
                 </button>
