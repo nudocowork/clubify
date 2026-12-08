@@ -1552,17 +1552,6 @@ export default function AppShell({
         >
           ✕
         </button>
-        {enFacturacion && (
-          <button
-            type="button"
-            onClick={() => guardarBarra(true)}
-            className="hidden lg:flex flex-none w-7 h-7 -mr-1 rounded-lg items-center justify-center text-sidebar-mute hover:bg-sidebar-hover hover:text-white transition"
-            title="Guardar el menú"
-            aria-label="Guardar el menú"
-          >
-            <FlechaBarra hacia="izquierda" />
-          </button>
-        )}
       </div>
 
       {/* Clubify Fidelización ↔ Facturación. Solo se pinta si el backend dice
@@ -1737,7 +1726,22 @@ export default function AppShell({
           <FlechaBarra hacia="derecha" />
         </button>
       ) : (
-        <div className="hidden lg:flex fixed inset-y-0 left-0">{sidebar}</div>
+        <>
+          <div className="hidden lg:flex fixed inset-y-0 left-0">{sidebar}</div>
+          {/* Pestaña pegada al borde de la barra, en el mismo sitio que la de
+              desplegar. En el encabezado cortaba el nombre del negocio. */}
+          {enFacturacion && (
+            <button
+              type="button"
+              onClick={() => guardarBarra(true)}
+              className="hidden lg:flex fixed left-[240px] bottom-6 z-[110] w-6 h-12 items-center justify-center rounded-r-xl bg-sidebar-bg text-sidebar-mute hover:text-white shadow-lg transition"
+              title="Guardar el menú"
+              aria-label="Guardar el menú"
+            >
+              <FlechaBarra hacia="izquierda" />
+            </button>
+          )}
+        </>
       )}
 
       {/* Drawer mobile */}
