@@ -32,7 +32,7 @@
     const M = editando ? draft : D;
     if (!editando) sel = null;
     if (!zona || !M.salones.some((s) => s.id === zona)) zona = M.salones[0].id;
-    M.mesas.forEach((m) => { if (!m.puestos) m.puestos = m.forma === 'rect' ? 6 : 4; });
+    M.mesas.forEach((m) => { if (!m.puestos) m.puestos = m.forma === 'rect' || m.forma === 'oval' ? 6 : m.forma === 'round' ? 4 : 2; });
     const mesas = M.mesas.filter((m) => m.salon === zona);
     const muros = (M.muros[zona] = M.muros[zona] || []);
     const actual = M.salones.find((s) => s.id === zona);
@@ -40,7 +40,7 @@
     const eSel = sel && sel.t === 'muro' ? muros[sel.i] : null;
 
     const lienzo = `${muros.map(([t, x, y, w, h, k], i) => `<div class="p-muro ${k} ed-muro ${eSel && sel.i === i ? 'sel' : ''}" data-muro="${i}" style="left:${x / 7.2}%;top:${y / 4.6}%;width:${w / 7.2}%;height:${h / 4.6}%">${k === 'win' || k === 'wall' ? '' : C.esc(t)}</div>`).join('')}
-      ${mesas.map((m) => { const p = m.puestos || 4; const est = m.estado === 'libre' ? 'libre' : m.cocina || 'despachado'; return `<div class="p-mesa ${m.forma} ${est} ed-mesa ${mSel && mSel.n === m.n ? 'sel' : ''}" data-mesa-ed="${m.n}" style="left:${m.x / 7.2}%;top:${m.y / 4.6}%;width:${m.w / 7.2}%;height:${m.h / 4.6}%"><b>${C.esc(String(m.n))}</b><span class="p-lbl">${m.estado === 'libre' ? 'Libre' : m.personas + ' pers'}</span></div>`; }).join('')}`;
+      ${mesas.map((m) => { const p = m.puestos || 4; const est = m.estado === 'libre' ? 'libre' : m.cocina || 'despachado'; return `<div class="p-mesa v2 ${m.forma} ${m.estado === 'libre' ? 'libre' : 'ocupada'} ed-mesa ${mSel && mSel.n === m.n ? 'sel' : ''}" data-mesa-ed="${m.n}" style="left:${m.x / 7.2}%;top:${m.y / 4.6}%;width:${m.w / 7.2}%;height:${m.h / 4.6}%">${window.mesaTop(m, `<b>${C.esc(String(m.n))}</b><span class="p-lbl">${m.puestos || 4} puestos</span>`)}</div>`; }).join('')}`;
 
     const panel = mSel ? `<div class="card-head"><h3>Mesa ${C.esc(String(mSel.n))}</h3>${mSel.estado === 'ocupada' ? '<span class="pill p-warn">Ocupada</span>' : '<span class="pill p-mute">Libre</span>'}</div><div class="card-body pz-form">
         <div class="field"><label for="pz-n">Número o nombre</label><input class="input" id="pz-n" value="${C.esc(String(mSel.n))}"></div>
@@ -204,3 +204,32 @@
   window.EXTRA_PAGES['adm-mesas'] = render;
   window.EXTRA_TITLES['adm-mesas'] = ['Salones y mesas', 'Administración'];
 })();
+
+// Mesa vista desde arriba con sus sillas (estilo aprobado por Jhon, 8-dic-2026).
+// Devuelve las sillas (alrededor) y la tapa; el contenido va dentro de la tapa.
+window.mesaTop = function (m, contenido) {
+  const forma = m.forma || 'square';
+  const p = m.puestos || (forma === 'rect' || forma === 'oval' ? 6 : forma === 'round' ? 4 : 2);
+  const sillas = [];
+  const silla = (estilo, lado) => sillas.push(`<i class="p-silla ${lado}" style="${estilo}"></i>`);
+  if (forma === 'round') {
+    for (let i = 0; i < p; i++) {
+      const a = (i / p) * 2 * Math.PI - Math.PI / 2 + (p % 2 ? 0 : Math.PI / p) * (p > 4 ? 1 : 0);
+      const x = 50 + 41 * Math.cos(a), y = 50 + 41 * Math.sin(a);
+      silla(`left:${x}%;top:${y}%;transform:translate(-50%,-50%) rotate(${(a * 180) / Math.PI + 90}deg)`, 'r');
+    }
+  } else {
+    const ancho = m.w >= m.h;
+    let lados;
+    if (forma === 'square') lados = p <= 2 ? { l: 1, r: 1 } : { t: Math.ceil(p / 4), b: Math.floor(p / 4) || 1, l: Math.ceil((p - 2 * Math.ceil(p / 4)) / 2) || 1, r: Math.floor((p - 2 * Math.ceil(p / 4)) / 2) || 1 };
+    else lados = ancho ? { t: Math.ceil(p / 2), b: Math.floor(p / 2) } : { l: Math.ceil(p / 2), r: Math.floor(p / 2) };
+    Object.entries(lados).forEach(([lado, k]) => {
+      for (let i = 0; i < k; i++) {
+        const c = 16 + 68 * (i + 0.5) / k, largo = Math.min(30, 68 / k - 5);
+        if (lado === 't' || lado === 'b') silla(`left:${c - largo / 2}%;width:${largo}%;${lado === 't' ? 'top' : 'bottom'}:1%;height:17%`, lado);
+        else silla(`top:${c - largo / 2}%;height:${largo}%;${lado === 'l' ? 'left' : 'right'}:1%;width:17%`, lado);
+      }
+    });
+  }
+  return `${sillas.join('')}<span class="p-top">${contenido}</span>`;
+};

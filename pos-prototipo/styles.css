@@ -1815,3 +1815,27 @@ body:has(.vt-split) .ia-chat { right: auto; left: 256px; }
   .vt-det.vt-vacio { display: none; }
   .vt-det:not(.vt-vacio) { position: fixed; inset: 0; z-index: 90; border-left: 0; height: 100dvh; overflow: hidden; }
 }
+
+/* ===== Mesas vistas desde arriba con sillas (8-dic-2026) ===== */
+.p-mesa.v2 { border: 0 !important; background: none !important; padding: 0; border-radius: 0 !important; color: #fff; overflow: visible; }
+.p-mesa.v2 .p-top { position: absolute; inset: 14%; border-radius: 7px; background: #1F5135; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; box-shadow: 0 2px 6px rgba(11, 31, 20, .25); z-index: 1; line-height: 1.15; text-align: center; }
+.p-mesa.v2.round .p-top { border-radius: 50%; inset: 15%; }
+.p-mesa.v2.oval .p-top { border-radius: 50%; }
+.p-mesa.v2 .p-top b { font-size: 19px; color: inherit; }
+.p-mesa.v2 .p-top .p-lbl { font-size: 10.5px; font-weight: 600; opacity: .85; }
+.p-mesa.v2 .p-top .p-amt { font-size: 11.5px; font-weight: 800; }
+.p-silla { position: absolute; background: #CFE5D5; border: 2px solid #1F5135; border-radius: 4px; z-index: 0; }
+.p-silla.t { border-top-width: 5px; } .p-silla.b { border-bottom-width: 5px; }
+.p-silla.l { border-left-width: 5px; } .p-silla.r { border-right-width: 5px; }
+.p-mesa.v2.round .p-silla { width: 26%; height: 17%; }
+.p-mesa.v2.libre .p-top { background: #E6F0E9; color: #3F5E4B; border: 2px dashed #9DBBA6; box-shadow: none; }
+.p-mesa.v2.libre .p-silla { background: #F2F7F3; border-color: #A9C4B1; }
+.p-mesa.v2.ajena .p-top { background: #94A3B8; }
+.p-mesa.v2.ajena .p-silla { border-color: #94A3B8; background: #E2E8F0; }
+.p-mesa.v2.sel { box-shadow: none !important; }
+.p-mesa.v2.sel .p-top { box-shadow: 0 0 0 4px rgba(34, 197, 94, .55), 0 2px 6px rgba(11, 31, 20, .25); }
+.p-mesa.v2 .p-badge, .p-mesa.v2 .p-reloj, .p-mesa.v2 .p-cuenta { z-index: 2; }
+.p-mesa.v2 .p-badge { top: 2%; left: 2%; }
+.p-mesa.v2 .p-reloj { top: 2%; right: -4%; }
+.p-mesa.v2 .p-cuenta { bottom: 4%; right: 2%; }
+.p-leg .lg-oc { border-color: #1F5135; background: #1F5135; } .p-leg .lg-li { border-color: #9DBBA6; background: #E6F0E9; border-style: dashed; } .p-leg .lg-aj { border-color: #94A3B8; background: #94A3B8; }
