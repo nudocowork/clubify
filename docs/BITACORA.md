@@ -8,6 +8,21 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (222) — Clubify POS a pantalla completa
+
+**Commiteado y empujado, falta desplegar el FRONTEND.** Solo frontend.
+
+Javier: el POS «se ve como un embed, no como parte del sistema». El prototipo trae su propio menú lateral, y dentro del marco del panel quedaban dos menús, uno dentro del otro.
+
+**Ahora** `/admin/facturacion` abre el POS a toda la ventana, por encima del panel. Arriba lleva una barra fina de Clubify con:
+- «← Volver al panel».
+- «Entrar como» (gerente, administrador o mesero).
+- «Negocios con POS», que lleva a `/admin/facturacion?vista=negocios` para encender por negocio.
+
+El prototipo de Jhon no se tocó.
+
+**Integración de verdad, pendiente:** cuando el POS tenga backend, sus pantallas deben pasar a páginas de Next dentro del panel. El prototipo sirve de diseño de referencia.
+
 ## 2026-12-07 (221) — Arreglo: Facturación abría en blanco
 
 **Commiteado y empujado, falta desplegar el FRONTEND** (backend y migración de la 220 ya están en producción, `9f1323d`).
