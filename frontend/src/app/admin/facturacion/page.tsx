@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { api } from '@/lib/api';
 
 // ============================================================================
@@ -37,102 +38,127 @@ function fecha(iso: string | null) {
 }
 
 export default function FacturacionPage() {
-  const [pestana, setPestana] = useState<'prototipo' | 'negocios'>('prototipo');
+  // Al entrar desde el menú se abre el POS directo, a pantalla completa: dentro
+  // del marco del panel quedaba un sistema metido dentro de otro (dos menús
+  // laterales). `?vista=negocios` abre la administración.
+  const [vista, setVista] = useState<'pos' | 'negocios'>('pos');
+  // Se lee después de montar: en el servidor no hay URL y el primer pintado
+  // tiene que coincidir.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('vista') === 'negocios') setVista('negocios');
+  }, []);
+
+  const cambiarVista = (v: 'pos' | 'negocios') => {
+    setVista(v);
+    const u = new URL(window.location.href);
+    if (v === 'negocios') u.searchParams.set('vista', 'negocios');
+    else u.searchParams.delete('vista');
+    window.history.replaceState(null, '', u.toString());
+  };
+
+  if (vista === 'pos') return <PosPantallaCompleta onNegocios={() => cambiarVista('negocios')} />;
 
   return (
     <div>
       <div className="flex items-center justify-between gap-3 flex-wrap mb-1">
-        <h1 className="text-2xl font-bold m-0">Clubify POS</h1>
-        <span className="text-xs font-semibold rounded-full px-2.5 py-1 bg-warn-soft text-warn-ink border border-warn/30">
-          En pruebas
-        </span>
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-bold m-0">Clubify POS</h1>
+          <span className="text-xs font-semibold rounded-full px-2.5 py-1 bg-warn-soft text-warn-ink border border-warn/30">
+            En pruebas
+          </span>
+        </div>
+        <button className="btn-primary text-sm" onClick={() => cambiarVista('pos')}>
+          Abrir Clubify POS
+        </button>
       </div>
-      <p className="text-sm text-mute mb-4 leading-relaxed">
-        El módulo de facturación que está construyendo Jhon. Aquí ves cómo va y decides a qué
-        negocios se les enciende para probarlo.
+      <p className="text-sm text-mute mb-5 leading-relaxed">
+        El módulo de facturación que está construyendo Jhon. Aquí decides a qué negocios se les
+        enciende para probarlo.
       </p>
-
-      <div className="flex gap-1 mb-4 border-b border-line" role="tablist">
-        {(
-          [
-            ['prototipo', 'Prototipo'],
-            ['negocios', 'Negocios'],
-          ] as const
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={pestana === id}
-            onClick={() => setPestana(id)}
-            className={`px-4 py-2 text-sm font-semibold -mb-px border-b-2 ${
-              pestana === id ? 'border-brand text-ink' : 'border-transparent text-mute hover:text-ink'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {pestana === 'prototipo' ? <Prototipo /> : <Negocios />}
+      <Negocios />
     </div>
   );
 }
 
-function Prototipo() {
+/**
+ * El POS ocupa toda la ventana, por encima del marco del panel, con una barra
+ * fina de Clubify arriba para salir. El prototipo ya trae su propio menú con la
+ * marca Clubify, así que se ve como un módulo más y no como una página metida
+ * en un recuadro.
+ */
+function PosPantallaCompleta({ onNegocios }: { onNegocios: () => void }) {
   const [rol, setRol] = useState<(typeof ROLES)[number]['id']>('gerente');
   const [existe, setExiste] = useState<boolean | null>(null);
 
   // En local la carpeta solo existe si se copió a mano: mejor decirlo que
-  // enseñar un 404 dentro del recuadro.
+  // enseñar un 404 en toda la pantalla.
   useEffect(() => {
     fetch(PROTOTIPO, { method: 'HEAD' })
       .then((r) => setExiste(r.ok))
       .catch(() => setExiste(false));
   }, []);
 
+  // Sin esto la página de atrás sigue desplazándose bajo el POS.
+  useEffect(() => {
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = antes;
+    };
+  }, []);
+
   const url = `${PROTOTIPO}?como=${rol}#/f/salon`;
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-mute">Entrar como</span>
-          <select className="input w-auto text-sm py-1.5" value={rol} onChange={(e) => setRol(e.target.value as typeof rol)}>
-            {ROLES.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.label}
-              </option>
-            ))}
-          </select>
+    <div className="fixed inset-0 z-[100] flex flex-col bg-sidebar-bg">
+      <div className="h-11 flex-none flex items-center justify-between gap-3 px-3 text-sidebar-ink text-sm">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link href="/admin" className="rounded-lg px-2.5 py-1.5 font-semibold hover:bg-white/10 whitespace-nowrap">
+            ← Volver al panel
+          </Link>
+          <span className="font-semibold whitespace-nowrap">Clubify POS</span>
+          <span className="text-[11px] font-semibold rounded-full px-2 py-0.5 bg-warn-soft text-warn-ink whitespace-nowrap">
+            En pruebas · datos de ejemplo
+          </span>
         </div>
-        <a className="btn-ghost text-sm" href={url} target="_blank" rel="noopener noreferrer">
-          Abrir en pantalla completa
-        </a>
+        <div className="flex items-center gap-2">
+          <label className="hidden sm:flex items-center gap-2 opacity-80">
+            Entrar como
+            <select
+              className="rounded-md bg-white/10 border border-white/20 px-2 py-1 text-sm text-sidebar-ink"
+              value={rol}
+              onChange={(e) => setRol(e.target.value as typeof rol)}
+            >
+              {ROLES.map((r) => (
+                <option key={r.id} value={r.id} className="text-ink">
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            onClick={onNegocios}
+            className="rounded-lg px-2.5 py-1.5 font-semibold hover:bg-white/10 whitespace-nowrap"
+          >
+            Negocios con POS
+          </button>
+        </div>
       </div>
-      <p className="text-xs text-mute m-0 leading-relaxed">
-        Es un prototipo visual: los datos son de ejemplo (Nudo Coffee) y lo que cambies se guarda
-        solo en este navegador. No toca la base ni los negocios reales.
-      </p>
 
       {existe === false ? (
-        <div className="card card-pad text-sm text-mute leading-relaxed">
-          El prototipo no está en esta versión. Se copia al desplegar el frontend con{' '}
-          <code>node scripts/desplegar.cjs frontend</code>; en local, copia la carpeta{' '}
-          <code>pos-prototipo</code> a <code>frontend/public/pos-prototipo</code>.
+        <div className="flex-1 grid place-items-center bg-bg text-sm text-mute p-6 text-center leading-relaxed">
+          <p className="max-w-md m-0">
+            El prototipo no está en esta versión. Se copia al desplegar el frontend con{' '}
+            <code>node scripts/desplegar.cjs frontend</code>; en local, copia la carpeta{' '}
+            <code>pos-prototipo</code> a <code>frontend/public/pos-prototipo</code>.
+          </p>
         </div>
       ) : (
-        <iframe
-          key={rol}
-          src={url}
-          title="Prototipo de Clubify POS"
-          className="w-full rounded-xl border border-line bg-white"
-          style={{ height: 'calc(100vh - 260px)', minHeight: 560 }}
-        />
+        <iframe key={rol} src={url} title="Clubify POS" className="flex-1 w-full border-0 bg-white" />
       )}
     </div>
   );
 }
-
 function Negocios() {
   const [activos, setActivos] = useState<NegocioPos[] | null>(null);
   const [error, setError] = useState<string | null>(null);
