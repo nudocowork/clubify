@@ -554,8 +554,6 @@ export default function AppShell({
       '/admin/upgrades',
       // Lo que pagan las marcas blancas: dinero de la plataforma.
       '/admin/marcas-blancas',
-      // Clubify POS en pruebas: los endpoints son SUPER_ADMIN de plataforma.
-      '/admin/facturacion',
       // ALTO #8 (2026-06-12): payouts (gestión de pagos a afiliados) es
       // dato financiero sensible. Estaba oculto en el sidebar pero el
       // route guard no lo bloqueaba — MARKETING podía entrar por URL
@@ -952,15 +950,6 @@ export default function AppShell({
                 // encontraba el interruptor. Vuelven aquí, solo para Clubify.
                 { href: '/admin/maintenance', label: tNav('maintenanceMode'), icon: 'gear', clubifyOnly: true, hideForMarketing: true },
                 { href: '/admin/audit', label: tNav('auditLogNav'), icon: 'history', clubifyOnly: true, hideForMarketing: true },
-              ],
-            },
-            {
-              // Clubify Facturación (POS de Jhon), en pruebas: ver el
-              // prototipo y encenderlo por negocio. Producto de la plataforma,
-              // no de las marcas — el backend lo cierra con SoloPlataformaGuard.
-              section: tNav('secBilling'),
-              items: [
-                { href: '/admin/facturacion', label: tNav('billingPos'), icon: 'card', clubifyOnly: true, hideForMarketing: true },
               ],
             },
             {

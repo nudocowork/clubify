@@ -1,5 +1,2 @@
 .vercel
 .env*
-
-# Copia local del prototipo del POS (la fuente es /pos-prototipo; desplegar.cjs la copia al desplegar)
-/public/pos-prototipo/
