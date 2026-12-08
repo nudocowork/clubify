@@ -1,11 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../common/prisma/prisma.service';
-import {
-  accesoFacturacion,
-  AccesoFacturacion,
-  CLAVE_LANZAMIENTO_FACTURACION,
-} from './acceso-facturacion';
+import { accesoFacturacion, AccesoFacturacion } from './acceso-facturacion';
 
 /** Lo que dura un pase al POS. La página lo renueva cada vez que se abre. */
 const DURACION_PASE_MS = 8 * 60 * 60 * 1000;
@@ -17,18 +13,12 @@ export class FacturacionService {
   constructor(private prisma: PrismaService) {}
 
   async acceso(tenantId: string): Promise<AccesoFacturacion & { country: string | null }> {
-    const [tenant, confirmado, lanzamiento] = await Promise.all([
+    const [tenant, activada] = await Promise.all([
       this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { country: true } }),
-      this.paisConfirmado(tenantId),
-      this.lanzamientoOficial(),
+      this.activada(tenantId),
     ]);
     return {
-      ...accesoFacturacion({
-        tenantId,
-        country: tenant?.country,
-        paisConfirmado: confirmado,
-        lanzamientoOficial: lanzamiento,
-      }),
+      ...accesoFacturacion({ country: tenant?.country, activada }),
       country: tenant?.country ?? null,
     };
   }
@@ -84,19 +74,16 @@ export class FacturacionService {
     return createHmac('sha256', `facturacion:${secreto}`).update(cuerpo).digest('base64url');
   }
 
-  private async paisConfirmado(tenantId: string): Promise<boolean> {
+  /** El interruptor de Master Admin (`PosNegocio.activo`). */
+  private async activada(tenantId: string): Promise<boolean> {
     try {
-      return Boolean(await this.prisma.paisConfirmado.findUnique({ where: { tenantId } }));
+      const fila = await this.prisma.posNegocio.findUnique({ where: { tenantId }, select: { activo: true } });
+      return fila?.activo === true;
     } catch (e) {
-      // Tabla sin migrar: nadie tiene el país confirmado. Falla cerrado y no
-      // tumba el panel (el selector solo pregunta esto).
-      this.log.warn(`PaisConfirmado no disponible: ${(e as Error).message}`);
+      // Tabla sin migrar: nadie la tiene activada. Falla cerrado y no tumba el
+      // panel (el interruptor de producto solo pregunta esto).
+      this.log.warn(`PosNegocio no disponible: ${(e as Error).message}`);
       return false;
     }
-  }
-
-  private async lanzamientoOficial(): Promise<boolean> {
-    const s = await this.prisma.setting.findUnique({ where: { key: CLAVE_LANZAMIENTO_FACTURACION } });
-    return s?.value === 'true';
   }
 }

@@ -1,41 +1,42 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FacturacionService } from './facturacion.service';
-import { PILOTO_FACTURACION } from './acceso-facturacion';
 
 // Base falsa mínima: lo único que el servicio lee.
-function crear(estado: { paises: Record<string, string>; confirmados: Set<string>; lanzamiento: boolean }) {
+type Estado = { paises: Record<string, string>; activados: Set<string> };
+function crear(estado: Estado) {
   const prisma = {
     tenant: {
       findUnique: async ({ where }: any) =>
         estado.paises[where.id] ? { country: estado.paises[where.id] } : null,
     },
-    paisConfirmado: {
-      findUnique: async ({ where }: any) => (estado.confirmados.has(where.tenantId) ? { tenantId: where.tenantId } : null),
-    },
-    setting: {
-      findUnique: async () => ({ value: estado.lanzamiento ? 'true' : 'false' }),
+    posNegocio: {
+      findUnique: async ({ where }: any) => ({ activo: estado.activados.has(where.tenantId) }),
     },
   };
   return new FacturacionService(prisma as any);
 }
 
 describe('pase al POS de Facturación', () => {
-  const NUDO = PILOTO_FACTURACION.tenantId;
-  let estado: { paises: Record<string, string>; confirmados: Set<string>; lanzamiento: boolean };
+  const NUDO = 'nudo-session';
+  let estado: Estado;
 
   beforeEach(() => {
     process.env.QR_HMAC_SECRET = 'secreto-de-prueba';
-    estado = { paises: { [NUDO]: 'CO', otro: 'CO' }, confirmados: new Set(['otro']), lanzamiento: false };
+    estado = { paises: { [NUDO]: 'CO', otro: 'CO', mx: 'MX' }, activados: new Set([NUDO, 'mx']) };
   });
 
-  it('Nudo Session recibe un pase válido', async () => {
+  it('un negocio activado y colombiano recibe un pase válido', async () => {
     const svc = crear(estado);
     const { pase } = await svc.emitirPase(NUDO);
     expect(await svc.verificarPase(pase)).toBe(true);
   });
 
-  it('otro negocio colombiano no recibe pase durante el piloto', async () => {
+  it('un negocio colombiano sin activar no recibe pase', async () => {
     await expect(crear(estado).emitirPase('otro')).rejects.toThrow(/no está disponible/);
+  });
+
+  it('un negocio de otro país no recibe pase aunque esté activado', async () => {
+    await expect(crear(estado).emitirPase('mx')).rejects.toThrow(/no está disponible/);
   });
 
   it('un pase con la firma alterada no sirve', async () => {
@@ -65,15 +66,22 @@ describe('pase al POS de Facturación', () => {
     }
   });
 
-  it('si se le quita el acceso, su pase deja de servir aunque no haya vencido', async () => {
+  it('si Master Admin la apaga, su pase deja de servir aunque no haya vencido', async () => {
+    const svc = crear(estado);
+    const { pase } = await svc.emitirPase(NUDO);
+    estado.activados.delete(NUDO);
+    expect(await svc.verificarPase(pase)).toBe(false);
+  });
+
+  it('si el país deja de ser Colombia, su pase deja de servir', async () => {
     const svc = crear(estado);
     const { pase } = await svc.emitirPase(NUDO);
     estado.paises[NUDO] = 'MX';
     expect(await svc.verificarPase(pase)).toBe(false);
   });
 
-  it('con el lanzamiento simulado, el colombiano confirmado sí recibe pase', async () => {
-    estado.lanzamiento = true;
+  it('al encenderla, el negocio colombiano recibe pase', async () => {
+    estado.activados.add('otro');
     const svc = crear(estado);
     const { pase } = await svc.emitirPase('otro');
     expect(await svc.verificarPase(pase)).toBe(true);

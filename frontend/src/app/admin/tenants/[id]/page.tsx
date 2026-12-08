@@ -12,6 +12,7 @@ import { StampAuditTable } from '@/components/StampAuditTable';
 import { ManualPaymentsCard } from '@/components/ManualPaymentsCard';
 import { PaymentHistoryCard } from '@/components/PaymentHistoryCard';
 import { EstadoDeSuscripcionCard } from '@/components/EstadoDeSuscripcionCard';
+import { FacturacionNegocioCard } from '@/components/FacturacionNegocioCard';
 import {
   UpgradeAnualButton,
   UpgradesHistoryCard,
@@ -624,6 +625,11 @@ export default function TenantDetail() {
           Solo la plataforma (el endpoint lo gatea; a una marca le da 403 y la
           tarjeta no se pinta). */}
       {isSuperAdmin && <EstadoDeSuscripcionCard tenantId={t.id} onChanged={load} />}
+
+      {/* Clubify Facturación: se activa a mano sobre la misma cuenta, solo
+          Colombia (ESPECIFICACION §13). A una marca blanca el endpoint le da
+          403 y la tarjeta no se pinta. */}
+      {isSuperAdmin && <FacturacionNegocioCard tenantId={t.id} />}
 
       {/* Historial de Trial — audit log de adjust-trial. Solo SUPER_ADMIN
           ve esto (el endpoint detrás también lo gatea). */}

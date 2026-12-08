@@ -8,6 +8,35 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-08 (234) — Interruptor real de Clubify Facturación por negocio (Master Admin, solo Colombia)
+
+Regla de Jhon (ESPECIFICACION §13): Facturación se activa A MANO sobre la MISMA cuenta de Fidelización, solo para Colombia. Nunca se crea otro negocio, usuario ni cliente.
+
+- **Regla de acceso** (`facturacion/acceso-facturacion.ts`): `permitido = PosNegocio.activo && Tenant.country === 'CO'`.
+  - Se acabaron el «piloto solo Nudo Session» y el interruptor global de lanzamiento (`facturacion.lanzamientoOficial`). `scripts/facturacion-lanzamiento.cjs` queda obsoleto.
+  - `pedirPais` queda siempre en false: el país lo confirma Master Admin al activar.
+  - Si después le cambian el país o apagan el interruptor, el pase deja de servir aunque no haya vencido.
+- **Interruptor:** `PUT /admin/facturacion/negocios/:id` (ya existía, con `SoloPlataformaGuard`).
+  - Ahora rechaza encender si el país no es CO.
+  - Al encender anota `PaisConfirmado` con origen `admin`.
+  - Nuevo `GET /admin/facturacion/negocios/:id`, que devuelve el país y `disponible`.
+- **Master Admin:** tarjeta «Clubify Facturación» en la ficha del negocio (`components/FacturacionNegocioCard.tsx`).
+  - Muestra el estado: Activada / Sin activar / No disponible.
+  - Fuera de Colombia el interruptor sale apagado y bloqueado («Solo Colombia»).
+  - Apagar pide confirmación.
+- **POS de Jhon:** su «Master Admin» de prueba solo conocía los negocios de ejemplo y decía «no está activa» con el id real.
+  - La ruta del pase le inyecta, después de `data.js`, el negocio que Clubify ya validó (`SCRIPT_ACTIVACION_POS` en `puente-pos.ts`).
+  - El iframe también manda `&nombre=`.
+  - Probado en una VM con los `data.js` y `negocio.js` reales: queda activo y arranca el asistente de alta.
+  - Cuando Jhon conecte el prototipo al backend, eso sobra.
+- **Datos:** no hubo migración. `PosNegocio` y `PaisConfirmado` ya estaban en producción, y Nudo Session ya tenía `activo=true` y país CO.
+- **Verificado:** tsc (back y front), vitest de facturación (17), eslint.
+- **Falta** (siguiente bloque, ver el plan mostrado a Jhon):
+  - `PosUsuario` (rol y PIN del POS sobre los usuarios de Clubify).
+  - Columna País/estado en la lista de negocios.
+  - «Reiniciar».
+  - Pasar salones, carta y ventas a la base.
+
 ## 2026-12-08 (233) — POS v186 de Jhon en producción y el iframe pasa `?negocio=<id>`
 
 - **POS v186** (PR #327, con `negocio.js` y `alta.js` nuevos): no hay carpeta que copiar a mano. `desplegar.cjs frontend` empaqueta todo `pos-prototipo/` al desplegar.

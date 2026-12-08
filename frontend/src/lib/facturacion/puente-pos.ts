@@ -21,6 +21,40 @@ export const TIPO_IR = 'clubify-pos-ir';
 export type PaginaPos = { href: string; nombre: string; icono: string; on: boolean; cuenta: string; aviso: string };
 export type SeccionPos = { nombre: string; icono: string; cuenta: string; on: boolean; paginas: PaginaPos[] };
 
+/**
+ * El prototipo decide si un negocio tiene Facturación con su propio «Master
+ * Admin» de prueba (`window.masterSeed` + localStorage), que solo conoce sus
+ * negocios de ejemplo: con el id real de la subcuenta decía «Clubify
+ * Facturación no está activa». Quien decide de verdad es Clubify — el
+ * interruptor de Master Admin y el país, comprobados al emitir el pase — así
+ * que, si el POS llegó a servirse, el negocio está activado y es de Colombia.
+ * Esto se lo dice al prototipo. Va justo después de data.js (que define
+ * masterSeed) y antes de negocio.js (que lo lee).
+ */
+export const SCRIPT_ACTIVACION_POS = `<script>
+(function () {
+  var q = new URLSearchParams(location.search), id = q.get('negocio');
+  if (!id || id === 'nudo' || typeof window.masterSeed !== 'function') return;
+  var entrada = { id: id, nombre: q.get('nombre') || 'Tu negocio', pais: 'Colombia', ciudad: '', plan: '',
+    fidelizacion: true, facturacion: true, automatizaciones: false, wa: '', mensajes: 0,
+    cuenta: {}, usuarios: [], clientes: [] };
+  var semilla = window.masterSeed;
+  window.masterSeed = function () {
+    var s = semilla();
+    if (!s.negocios.some(function (n) { return n.id === id; })) s.negocios.push(entrada);
+    return s;
+  };
+  try {
+    var K = 'clubify2-master-v1', M = JSON.parse(localStorage.getItem(K));
+    if (M && M.negocios) {
+      var n = M.negocios.filter(function (x) { return x.id === id; })[0];
+      if (n) { n.facturacion = true; n.pais = 'Colombia'; } else M.negocios.push(entrada);
+      localStorage.setItem(K, JSON.stringify(M));
+    }
+  } catch (e) { /* sin almacenamiento: vale la semilla */ }
+})();
+</script>`;
+
 export const SCRIPT_PUENTE_POS = `<script>
 (function () {
   if (window.parent === window) return;

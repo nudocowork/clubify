@@ -1,68 +1,45 @@
 /**
- * Quién puede entrar a Clubify Facturación (decidido por Javier y Jhon,
- * 2026-12-08).
+ * Quién puede entrar a Clubify Facturación (regla de Jhon, 2026-12-08,
+ * `pos-prototipo/ESPECIFICACION.md` §13).
  *
- * - PILOTO: solo Nudo Session, por su ID interno, y solo si su país registrado
- *   es Colombia. Ningún otro negocio la ve, tampoco los colombianos.
- * - LANZAMIENTO OFICIAL (apagado hasta que Jhon lo autorice; ver
- *   `scripts/facturacion-lanzamiento.cjs`): la ven los negocios con país CO
- *   CONFIRMADO. Los de otros países siguen solo con Fidelización.
- * - País sin confirmar: `Tenant.country` vale «CO» por defecto en la base, así
- *   que «CO» no prueba que el negocio sea colombiano. Hasta que el negocio lo
- *   confirme (en /activar o en el panel), conserva Fidelización y se le pide
- *   el país antes de abrir Facturación.
+ * - Facturación se activa A MANO, negocio por negocio, desde Master Admin
+ *   (ficha del negocio → interruptor «Clubify Facturación»). Queda en
+ *   `PosNegocio.activo`. Va sobre la MISMA cuenta de Fidelización: nunca se
+ *   crea otro negocio, usuario ni cliente.
+ * - Solo Colombia: el interruptor no enciende si el país del negocio no es CO,
+ *   y si después el país cambia, deja de entrar aunque siga encendido.
+ *
+ * Reemplaza al «piloto solo Nudo Session» y al interruptor global de
+ * lanzamiento: ahora quien decide es Master Admin, negocio por negocio.
  *
  * Función pura a propósito: la misma regla decide en el servidor (endpoints y
  * la entrega del POS) y la prueban los tests sin base de datos.
  */
-export const PILOTO_FACTURACION = {
-  tenantId: '0fa98aa8-cd75-49a2-903b-114d584b53c1',
-  nombre: 'Nudo Session',
-} as const;
 
-export const CLAVE_LANZAMIENTO_FACTURACION = 'facturacion.lanzamientoOficial';
-
-export type MotivoFacturacion =
-  | 'piloto'
-  | 'lanzamiento'
-  | 'fuera-del-piloto'
-  | 'pais-sin-confirmar'
-  | 'pais-no-colombia';
+export type MotivoFacturacion = 'activada' | 'sin-activar' | 'pais-no-colombia';
 
 export type AccesoFacturacion = {
   /** Puede entrar a Facturación. */
   permitido: boolean;
-  /** Se le enseña la opción en el selector (entrar, o confirmar el país). */
+  /** Se le enseña el interruptor Fidelización | Facturación en el panel. */
   visible: boolean;
-  /** Antes de entrar tiene que confirmar el país del negocio. */
+  /** Ya no se usa (el país lo confirma Master Admin al activar); se deja en
+   *  false para no romper al panel, que todavía lo lee. */
   pedirPais: boolean;
   motivo: MotivoFacturacion;
 };
 
+export function esColombia(country: string | null | undefined): boolean {
+  return (country ?? '').trim().toUpperCase() === 'CO';
+}
+
 export function accesoFacturacion(n: {
-  tenantId: string;
   /** `Tenant.country` (ISO alfa-2). */
   country: string | null | undefined;
-  /** El negocio dijo en qué país está (fila en `PaisConfirmado`). */
-  paisConfirmado: boolean;
-  /** Interruptor global del lanzamiento oficial. */
-  lanzamientoOficial: boolean;
+  /** Interruptor de Master Admin (`PosNegocio.activo`). */
+  activada: boolean;
 }): AccesoFacturacion {
-  const esColombia = (n.country ?? '').toUpperCase() === 'CO';
-
-  if (n.tenantId === PILOTO_FACTURACION.tenantId) {
-    return esColombia
-      ? { permitido: true, visible: true, pedirPais: false, motivo: 'piloto' }
-      : { permitido: false, visible: false, pedirPais: false, motivo: 'pais-no-colombia' };
-  }
-  if (!n.lanzamientoOficial) {
-    return { permitido: false, visible: false, pedirPais: false, motivo: 'fuera-del-piloto' };
-  }
-  if (!n.paisConfirmado) {
-    return { permitido: false, visible: true, pedirPais: true, motivo: 'pais-sin-confirmar' };
-  }
-  if (!esColombia) {
-    return { permitido: false, visible: false, pedirPais: false, motivo: 'pais-no-colombia' };
-  }
-  return { permitido: true, visible: true, pedirPais: false, motivo: 'lanzamiento' };
+  if (!n.activada) return { permitido: false, visible: false, pedirPais: false, motivo: 'sin-activar' };
+  if (!esColombia(n.country)) return { permitido: false, visible: false, pedirPais: false, motivo: 'pais-no-colombia' };
+  return { permitido: true, visible: true, pedirPais: false, motivo: 'activada' };
 }

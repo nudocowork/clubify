@@ -132,7 +132,7 @@ function PosPantallaCompleta({ pase, error }: { pase: string | null; error: stri
             // ni el POS armándose a pedazos. Sin ?negocio= el POS abriría el
             // último negocio usado en este navegador, que puede ser otro.
             <iframe
-              src={`/app/facturacion/pos/${encodeURIComponent(pase)}/index.html?negocio=${encodeURIComponent(negocioId)}&como=gerente#/f/salon`}
+              src={`/app/facturacion/pos/${encodeURIComponent(pase)}/index.html?negocio=${encodeURIComponent(negocioId)}&nombre=${encodeURIComponent(negocio ?? '')}&como=gerente#/f/salon`}
               title="Clubify Facturación"
               data-pos-clubify=""
               onLoad={() => setCargado(true)}

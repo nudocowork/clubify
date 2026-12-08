@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { ARCHIVOS_POS } from '@/lib/facturacion/prototipo-pos.generado';
-import { SCRIPT_PUENTE_POS } from '@/lib/facturacion/puente-pos';
+import { SCRIPT_ACTIVACION_POS, SCRIPT_PUENTE_POS } from '@/lib/facturacion/puente-pos';
 
 // Entrega el POS (prototipo de Jhon) SOLO a quien trae un pase firmado por el
 // backend. Es el candado de servidor del piloto: sin pase válido, abrir la
@@ -55,6 +55,8 @@ export async function GET(
   let texto = archivo.texto;
   // El menú del POS se muestra en la barra lateral de Clubify: ver puente-pos.ts.
   if (clave === 'index.html' && texto !== undefined) {
+    // Activación que ya decidió Clubify, antes de que el POS lea sus negocios.
+    texto = texto.replace(/(<script src="data\.js[^"]*"><\/script>)/, `$1${SCRIPT_ACTIVACION_POS}`);
     texto = texto.includes('</body>')
       ? texto.replace('</body>', `${SCRIPT_PUENTE_POS}</body>`)
       : texto + SCRIPT_PUENTE_POS;

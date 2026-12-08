@@ -11,7 +11,8 @@ class CambiarBody {
 }
 
 /**
- * Admin → Facturación. Decide a qué negocios se les enciende el POS.
+ * Master Admin → interruptor de Clubify Facturación por negocio (ficha del
+ * negocio). Solo enciende para negocios en Colombia (lo valida el servicio).
  *
  * `SoloPlataformaGuard` además de `@Roles`: un admin de marca blanca también
  * es SUPER_ADMIN, y el POS es un producto de Clubify en pruebas — una marca no
@@ -32,6 +33,12 @@ export class PosAdminController {
   @Get('buscar')
   buscar(@Query('q') q?: string) {
     return this.pos.buscar(q ?? '');
+  }
+
+  @Roles('SUPER_ADMIN')
+  @Get('negocios/:tenantId')
+  uno(@Param('tenantId') tenantId: string) {
+    return this.pos.uno(tenantId);
   }
 
   @Roles('SUPER_ADMIN')

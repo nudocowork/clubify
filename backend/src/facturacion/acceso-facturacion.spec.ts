@@ -1,77 +1,54 @@
 import { describe, expect, it } from 'vitest';
-import { accesoFacturacion, PILOTO_FACTURACION } from './acceso-facturacion';
+import { accesoFacturacion, esColombia } from './acceso-facturacion';
 
-const NUDO = PILOTO_FACTURACION.tenantId;
-const OTRO_CO = 'negocio-colombiano';
-const OTRO_MX = 'negocio-mexicano';
-const SIN_PAIS = 'negocio-sin-pais';
-
-describe('acceso a Clubify Facturación', () => {
-  describe('durante el piloto (lanzamiento apagado)', () => {
-    const piloto = { lanzamientoOficial: false };
-
-    it('Nudo Session entra', () => {
-      const a = accesoFacturacion({ ...piloto, tenantId: NUDO, country: 'CO', paisConfirmado: true });
-      expect(a).toMatchObject({ permitido: true, visible: true, motivo: 'piloto' });
-    });
-
-    it('Nudo Session entra aunque no haya confirmado el país en el panel (se valida su país registrado)', () => {
-      expect(accesoFacturacion({ ...piloto, tenantId: NUDO, country: 'CO', paisConfirmado: false }).permitido).toBe(true);
-    });
-
-    it('Nudo Session NO entra si su país registrado deja de ser Colombia', () => {
-      const a = accesoFacturacion({ ...piloto, tenantId: NUDO, country: 'MX', paisConfirmado: true });
-      expect(a).toMatchObject({ permitido: false, visible: false });
-    });
-
-    it('otro negocio colombiano no la ve ni entra', () => {
-      const a = accesoFacturacion({ ...piloto, tenantId: OTRO_CO, country: 'CO', paisConfirmado: true });
-      expect(a).toMatchObject({ permitido: false, visible: false, pedirPais: false, motivo: 'fuera-del-piloto' });
-    });
-
-    it('un negocio de otro país no la ve ni entra', () => {
-      const a = accesoFacturacion({ ...piloto, tenantId: OTRO_MX, country: 'MX', paisConfirmado: true });
-      expect(a).toMatchObject({ permitido: false, visible: false });
-    });
-
-    it('un negocio sin país confirmado no la ve ni se le pide el país todavía', () => {
-      const a = accesoFacturacion({ ...piloto, tenantId: SIN_PAIS, country: 'CO', paisConfirmado: false });
-      expect(a).toMatchObject({ permitido: false, visible: false, pedirPais: false });
+describe('acceso a Clubify Facturación (activación manual, solo Colombia)', () => {
+  it('negocio colombiano con Facturación encendida entra', () => {
+    expect(accesoFacturacion({ country: 'CO', activada: true })).toMatchObject({
+      permitido: true,
+      visible: true,
+      motivo: 'activada',
     });
   });
 
-  describe('lanzamiento oficial simulado', () => {
-    const lanzado = { lanzamientoOficial: true };
+  it('el país se compara sin importar mayúsculas ni espacios', () => {
+    expect(accesoFacturacion({ country: ' co ', activada: true }).permitido).toBe(true);
+  });
 
-    it('un negocio colombiano confirmado entra', () => {
-      const a = accesoFacturacion({ ...lanzado, tenantId: OTRO_CO, country: 'co', paisConfirmado: true });
-      expect(a).toMatchObject({ permitido: true, visible: true, motivo: 'lanzamiento' });
+  it('negocio colombiano sin encender no la ve ni entra', () => {
+    expect(accesoFacturacion({ country: 'CO', activada: false })).toMatchObject({
+      permitido: false,
+      visible: false,
+      motivo: 'sin-activar',
     });
+  });
 
-    it('un negocio de otro país sigue solo con Fidelización', () => {
-      const a = accesoFacturacion({ ...lanzado, tenantId: OTRO_MX, country: 'MX', paisConfirmado: true });
-      expect(a).toMatchObject({ permitido: false, visible: false, motivo: 'pais-no-colombia' });
+  it('negocio de otro país no entra aunque el interruptor quedara encendido', () => {
+    // Pasa si le cambian el país después de activarla.
+    expect(accesoFacturacion({ country: 'MX', activada: true })).toMatchObject({
+      permitido: false,
+      visible: false,
+      motivo: 'pais-no-colombia',
     });
+  });
 
-    it('sin país confirmado no entra: ve la opción y se le pide confirmar el país', () => {
-      // Tenant.country es «CO» por defecto: no prueba nada hasta que lo confirme.
-      const a = accesoFacturacion({ ...lanzado, tenantId: SIN_PAIS, country: 'CO', paisConfirmado: false });
-      expect(a).toMatchObject({ permitido: false, visible: true, pedirPais: true, motivo: 'pais-sin-confirmar' });
-    });
+  it('sin país no entra', () => {
+    expect(accesoFacturacion({ country: null, activada: true }).permitido).toBe(false);
+  });
 
-    it('Nudo Session sigue entrando', () => {
-      expect(accesoFacturacion({ ...lanzado, tenantId: NUDO, country: 'CO', paisConfirmado: false }).permitido).toBe(true);
-    });
+  it('nunca se le pide el país al negocio: lo confirma Master Admin al activar', () => {
+    for (const c of [
+      { country: 'CO', activada: true },
+      { country: 'CO', activada: false },
+      { country: 'MX', activada: true },
+    ]) {
+      expect(accesoFacturacion(c).pedirPais).toBe(false);
+    }
+  });
 
-    it('de los cuatro casos, solo entran los colombianos', () => {
-      const casos = [
-        { tenantId: NUDO, country: 'CO', paisConfirmado: true },
-        { tenantId: OTRO_CO, country: 'CO', paisConfirmado: true },
-        { tenantId: OTRO_MX, country: 'MX', paisConfirmado: true },
-        { tenantId: SIN_PAIS, country: 'CO', paisConfirmado: false },
-      ];
-      const entran = casos.filter((c) => accesoFacturacion({ ...c, ...lanzado }).permitido).map((c) => c.tenantId);
-      expect(entran).toEqual([NUDO, OTRO_CO]);
-    });
+  it('esColombia', () => {
+    expect(esColombia('CO')).toBe(true);
+    expect(esColombia('co')).toBe(true);
+    expect(esColombia('MX')).toBe(false);
+    expect(esColombia(undefined)).toBe(false);
   });
 });
