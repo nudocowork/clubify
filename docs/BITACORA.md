@@ -8,6 +8,35 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-10 (237) — Popups de difusión: a qué negocios, en qué módulo y cuántas veces
+
+Pedido de Javier: al crear un popup para negocios (Admin → Ventas →
+Difusión → Popups) poder elegir **todos los negocios o negocios
+específicos** (para pruebas), **en qué módulo** del panel sale, y
+**cuántas veces** le aparece a cada negocio.
+
+**Qué hay nuevo**
+- `Broadcast.tenantIds` (vacío = todos), `Broadcast.modulo` (ruta del panel;
+  null = al entrar, cualquier página; `/app` = solo el dashboard) y
+  `Broadcast.vecesMax` (1 = lo de siempre). Tabla nueva `BroadcastVista` con
+  el contador por persona.
+- Un popup dirigido a negocios concretos **salta el descanso entre avisos y
+  la rotación**: es una prueba y tiene que salir ya.
+- Con varias veces: cada cierre cuenta una; al llegar al tope se marca leído
+  (y solo entonces entra en las métricas). En el navegador se apunta en
+  sessionStorage para que no reaparezca en la misma visita.
+- El popup se vuelve a consultar al cambiar de página (`?ruta=`).
+- Arreglo de paso: `/app/layout.tsx` montaba un segundo `LoginPopupBroadcast`
+  además del de `AppShell` → el negocio veía dos modales apilados.
+
+**Despliegue — orden obligatorio**
+1. `railway run node scripts/apply-popup-segmentacion-migration.cjs` (aditiva,
+   idempotente). Sin esto el backend nuevo da 500 en los popups.
+2. `node scripts/desplegar.cjs backend`
+3. `node scripts/desplegar.cjs frontend`
+
+Pruebas: `src/broadcasts/popup-segmentacion.spec.ts` (12).
+
 ## 2026-12-10 (236) — Revisión diaria: 5 avisos revisados; el de Protein Station era falso
 
 Revisé los cinco avisos de la revisión diaria contra la base de producción, solo lectura (`backend/scripts/diag-revision-2026-12-10.cjs`). En la base no se cambió nada. El detalle se le mandó a Javi por SMS desde Clubify Oficial.

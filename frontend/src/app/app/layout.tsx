@@ -1,6 +1,5 @@
 import AppShell from '@/components/AppShell';
 import { AffiliateBroadcastBanner } from '@/components/AffiliateBroadcastBanner';
-import { LoginPopupBroadcast } from '@/components/LoginPopupBroadcast';
 import { OnboardingFlow } from '@/components/OnboardingFlow';
 import { resolveBrandFromHeaders } from '@/lib/server-brand';
 
@@ -22,7 +21,9 @@ export default async function TenantLayout({ children }: { children: React.React
       <AffiliateBroadcastBanner />
       {children}
       <OnboardingFlow />
-      <LoginPopupBroadcast />
+      {/* El popup de difusión lo monta AppShell. Aquí había un segundo: el
+          negocio veía dos modales iguales apilados (y con «veces» contaría
+          doble). */}
     </AppShell>
   );
 }

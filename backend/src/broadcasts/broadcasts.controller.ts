@@ -118,8 +118,18 @@ export class BroadcastsPublicController {
   }
 
   @Get('login-popup')
-  loginPopup(@CurrentUser() user: AuthUser) {
-    return this.svc.getPendingLoginPopupForUser(user);
+  loginPopup(
+    @CurrentUser() user: AuthUser,
+    @Query('ruta') ruta?: string,
+    @Query('omitir') omitir?: string,
+  ) {
+    // ruta: la página en la que está la persona; los popups con módulo solo
+    // salen ahí. omitir: los de varias veces que ya cerró en esta sesión.
+    return this.svc.getPendingLoginPopupForUser(
+      user,
+      ruta?.slice(0, 200) ?? null,
+      (omitir ?? '').split(',').filter(Boolean).slice(0, 50),
+    );
   }
 
   @Post(':id/read')

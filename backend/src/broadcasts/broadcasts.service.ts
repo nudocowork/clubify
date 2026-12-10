@@ -33,6 +33,9 @@ export type CreateBroadcastDto = {
   mediaKind?: BroadcastMediaKind | null;
   mediaUrl?: string | null;
   confirmLabel?: string | null;
+  tenantIds?: string[] | null;
+  modulo?: string | null;
+  vecesMax?: number | null;
 
   startsAt?: string | Date | null;
   endsAt?: string | Date | null;
@@ -119,6 +122,41 @@ function turno(userId: string, franja: number, total: number) {
   return (((h + franja) % total) + total) % total;
 }
 
+/** Hasta 50: más que eso ya no es «una prueba», es una audiencia. */
+const MAX_NEGOCIOS = 50;
+const MAX_VECES = 20;
+
+function limpiarNegocios(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  const ids = v.filter((x): x is string => typeof x === 'string' && !!x.trim());
+  return [...new Set(ids.map((x) => x.trim()))].slice(0, MAX_NEGOCIOS);
+}
+
+/** Solo rutas del panel del negocio; cualquier otra cosa = sin módulo. */
+function limpiarModulo(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const m = v.trim().replace(/\/+$/, '');
+  return /^\/app(\/[a-z0-9-]+)*$/.test(m) ? m : null;
+}
+
+function limpiarVeces(v: unknown): number {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_VECES) : 1;
+}
+
+/**
+ * ¿Le toca a esta ruta? `/app` es el dashboard y solo casa consigo mismo
+ * (si casara por prefijo saldría en todo el panel). El resto casa con sus
+ * subpáginas: `/app/reservations` también sale en `/app/reservations/plano`.
+ */
+export function rutaCasa(modulo: string | null, ruta: string | null) {
+  if (!modulo) return true;
+  if (!ruta) return false;
+  const r = ruta.replace(/\/+$/, '') || '/';
+  if (modulo === '/app') return r === '/app';
+  return r === modulo || r.startsWith(modulo + '/');
+}
+
 function isSuperAdmin(role: Role | null | undefined) {
   return role === 'SUPER_ADMIN';
 }
@@ -189,6 +227,12 @@ export class BroadcastsService {
         mediaKind: dto.mediaKind ?? null,
         mediaUrl: dto.mediaUrl ?? null,
         confirmLabel: dto.confirmLabel ?? 'He leído',
+        // Negocios concretos solo tienen sentido con audiencia de negocios: en
+        // una pieza de afiliados un tenantId filtraría a todo el mundo fuera.
+        tenantIds:
+          dto.audience === 'TENANTS' ? limpiarNegocios(dto.tenantIds) : [],
+        modulo: limpiarModulo(dto.modulo),
+        vecesMax: limpiarVeces(dto.vecesMax),
         startsAt: toDateOrNull(dto.startsAt),
         endsAt: toDateOrNull(dto.endsAt),
         createdById: user.id,
@@ -219,6 +263,15 @@ export class BroadcastsService {
         mediaUrl: dto.mediaUrl === undefined ? undefined : dto.mediaUrl,
         confirmLabel:
           dto.confirmLabel === undefined ? undefined : dto.confirmLabel,
+        tenantIds:
+          dto.tenantIds === undefined && dto.audience === undefined
+            ? undefined
+            : (dto.audience ?? existing.audience) === 'TENANTS'
+              ? limpiarNegocios(dto.tenantIds ?? existing.tenantIds)
+              : [],
+        modulo: dto.modulo === undefined ? undefined : limpiarModulo(dto.modulo),
+        vecesMax:
+          dto.vecesMax === undefined ? undefined : limpiarVeces(dto.vecesMax),
         startsAt:
           dto.startsAt === undefined ? undefined : toDateOrNull(dto.startsAt),
         endsAt: dto.endsAt === undefined ? undefined : toDateOrNull(dto.endsAt),
@@ -245,14 +298,16 @@ export class BroadcastsService {
     if (!isSuperAdmin(user.role)) throw new ForbiddenException();
     const b = await this.prisma.broadcast.findUnique({
       where: { id },
-      select: { id: true, audience: true },
+      select: { id: true, audience: true, tenantIds: true },
     });
     if (!b) throw new NotFoundException('Broadcast no encontrado');
 
     const roleFilter = audienceToRoles(b.audience);
+    // Dirigido a negocios concretos: «enviados» son solo sus dueños.
+    const dirigido = b.tenantIds?.length ? { tenantId: { in: b.tenantIds } } : {};
     const [sent, read] = await Promise.all([
       this.prisma.user.count({
-        where: { isActive: true, role: { in: roleFilter } },
+        where: { isActive: true, role: { in: roleFilter }, ...dirigido },
       }),
       // ALTO #7 (2026-06-12): antes contábamos TODAS las BroadcastRead
       // del broadcast incluyendo lecturas de SUPER_ADMIN/MARKETING que
@@ -262,7 +317,7 @@ export class BroadcastsService {
       this.prisma.broadcastRead.count({
         where: {
           broadcastId: id,
-          user: { isActive: true, role: { in: roleFilter } },
+          user: { isActive: true, role: { in: roleFilter }, ...dirigido },
         },
       }),
     ]);
@@ -316,7 +371,11 @@ export class BroadcastsService {
    * LOGIN_POPUP, activo, en vigencia, audiencia del rol. Una vez registrada
    * la lectura, este endpoint deja de devolverlo.
    */
-  async getPendingLoginPopupForUser(user: AuthUser) {
+  async getPendingLoginPopupForUser(
+    user: AuthUser,
+    ruta: string | null = null,
+    omitir: string[] = [],
+  ) {
     const now = new Date();
     const audiences = audiencesForRole(user.role);
     if (!audiences.length) return null;
@@ -340,8 +399,20 @@ export class BroadcastsService {
       orderBy: { createdAt: 'asc' },
     });
 
-    const pendientes = candidates.filter((b) => !readSet.has(b.id));
+    const pendientes = candidates.filter(
+      (b) =>
+        !readSet.has(b.id) &&
+        !omitir.includes(b.id) &&
+        (!b.tenantIds?.length ||
+          (!!user.tenantId && b.tenantIds?.includes(user.tenantId))) &&
+        rutaCasa(b.modulo, ruta),
+    );
     if (!pendientes.length) return null;
+
+    // Un aviso dirigido a negocios concretos es casi siempre una prueba: sale
+    // ya, sin esperar el descanso entre avisos ni su turno en la rotación.
+    const dirigido = pendientes.find((b) => b.tenantIds?.length);
+    if (dirigido) return dirigido;
 
     const rotacion = await this.rotacion();
 
@@ -433,12 +504,17 @@ export class BroadcastsService {
         isActive: true,
         startsAt: true,
         endsAt: true,
+        tenantIds: true,
+        vecesMax: true,
       },
     });
     if (!b) throw new NotFoundException('Broadcast no encontrado');
 
     const audiences = audiencesForRole(user.role);
-    const inAudience = audiences.includes(b.audience);
+    const inAudience =
+      audiences.includes(b.audience) &&
+      (!b.tenantIds?.length ||
+        (!!user.tenantId && b.tenantIds?.includes(user.tenantId)));
     const now = new Date();
     const inWindow =
       b.isActive &&
@@ -447,6 +523,19 @@ export class BroadcastsService {
 
     if (!inAudience || !inWindow) {
       return { ok: true, skipped: true };
+    }
+
+    // Popup de varias veces: cada cierre cuenta una. Solo al llegar al tope
+    // se marca leído (y entonces deja de salir y entra en las métricas).
+    if ((b.vecesMax ?? 1) > 1) {
+      const v = await this.prisma.broadcastVista.upsert({
+        where: { broadcastId_userId: { broadcastId, userId: user.id } },
+        create: { broadcastId, userId: user.id, veces: 1 },
+        update: { veces: { increment: 1 }, ultimaVez: new Date() },
+      });
+      if (v.veces < b.vecesMax) {
+        return { ok: true, veces: v.veces, quedan: b.vecesMax - v.veces };
+      }
     }
 
     await this.prisma.broadcastRead.upsert({

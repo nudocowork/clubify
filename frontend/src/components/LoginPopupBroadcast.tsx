@@ -12,9 +12,37 @@
  *
  * Si el SUPER_ADMIN crea un popup NUEVO, ese sí aparece (no hay
  * BroadcastRead todavía para esa pieza+user).
+ *
+ * Segmentación (2026-12-10): un popup puede ir a negocios concretos, salir
+ * solo en un módulo (por eso se vuelve a consultar al cambiar de página) y
+ * salir varias veces. Los de varias veces se apuntan en sessionStorage al
+ * cerrarlos: sin eso, volver al dashboard en la misma visita lo sacaría otra
+ * vez al instante y se comería las «veces» en un minuto.
  */
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { api } from '@/lib/api';
+
+const CLAVE_SESION = 'clubify-popups-cerrados';
+
+function cerradosEnSesion(): string[] {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(CLAVE_SESION) || '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function apuntarCerrado(id: string) {
+  try {
+    const ids = cerradosEnSesion();
+    if (!ids.includes(id)) ids.push(id);
+    sessionStorage.setItem(CLAVE_SESION, JSON.stringify(ids.slice(-50)));
+  } catch {
+    // Sin sessionStorage (modo privado estricto): peor caso, se repite.
+  }
+}
 
 type MediaKind = 'TEXT' | 'IMAGE' | 'AUDIO' | 'VIDEO' | 'PDF';
 
@@ -25,23 +53,31 @@ type Popup = {
   mediaKind: MediaKind | null;
   mediaUrl: string | null;
   confirmLabel: string | null;
+  vecesMax?: number;
 };
 
 export function LoginPopupBroadcast() {
   const [popup, setPopup] = useState<Popup | null>(null);
   const [busy, setBusy] = useState(false);
+  const ruta = usePathname();
 
   useEffect(() => {
     let cancelled = false;
-    api<Popup | null>('/broadcasts/login-popup')
+    const q = new URLSearchParams();
+    if (ruta) q.set('ruta', ruta);
+    const omitir = cerradosEnSesion();
+    if (omitir.length) q.set('omitir', omitir.join(','));
+    api<Popup | null>(`/broadcasts/login-popup?${q.toString()}`)
       .then((p) => {
-        if (!cancelled) setPopup(p ?? null);
+        // Si ya hay uno abierto no se cambia por debajo: es bloqueante y la
+        // persona lo está leyendo.
+        if (!cancelled) setPopup((actual) => actual ?? p ?? null);
       })
       .catch(() => null);
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [ruta]);
 
   // Bloquear scroll del body mientras el modal está abierto.
   useEffect(() => {
@@ -57,6 +93,7 @@ export function LoginPopupBroadcast() {
   async function confirm() {
     if (!popup || busy) return;
     setBusy(true);
+    if ((popup.vecesMax ?? 1) > 1) apuntarCerrado(popup.id);
     try {
       await api(`/broadcasts/${popup.id}/read`, { method: 'POST' });
       setPopup(null);

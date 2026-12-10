@@ -6179,6 +6179,17 @@ model Broadcast {
   /// Texto del botón principal del popup (ej. "He leído", "Entendido").
   confirmLabel String?             @default("He leído")
 
+  /// Solo LOGIN_POPUP con audiencia TENANTS: negocios a los que va. Vacío =
+  /// todos. Existe para probar un aviso en un negocio de prueba antes de
+  /// soltarlo a los ~170 negocios.
+  tenantIds String[] @default([])
+  /// Ruta del panel donde sale (`/app` = dashboard, `/app/cards`…). Null =
+  /// al entrar al panel, en cualquier página.
+  modulo    String?
+  /// Cuántas veces le sale a cada persona. 1 = hasta que lo confirma, como
+  /// siempre. Con más, cada confirmación cuenta una vez (BroadcastVista).
+  vecesMax  Int      @default(1)
+
   /// Ventana de vigencia opcional.
   startsAt DateTime?
   endsAt   DateTime?
@@ -6188,7 +6199,8 @@ model Broadcast {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  reads BroadcastRead[]
+  reads  BroadcastRead[]
+  vistas BroadcastVista[]
 
   @@index([kind, isActive])
   @@index([audience])
@@ -6204,6 +6216,20 @@ model BroadcastRead {
 
   @@unique([broadcastId, userId])
   @@index([userId])
+}
+
+/// Cuántas veces ya vio (y cerró) una persona un popup con `vecesMax` > 1.
+/// Se lleva aparte de BroadcastRead porque ahí una fila significa «ya no
+/// vuelve a salir», y las métricas y el descanso entre avisos cuentan eso.
+model BroadcastVista {
+  id          String    @id @default(cuid())
+  broadcastId String
+  broadcast   Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
+  userId      String
+  veces       Int       @default(0)
+  ultimaVez   DateTime  @default(now())
+
+  @@unique([broadcastId, userId])
 }
 
 // ============================================================

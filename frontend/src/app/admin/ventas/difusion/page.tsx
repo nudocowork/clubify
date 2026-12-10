@@ -16,6 +16,7 @@ import { useTranslations } from 'next-intl';
 import { api } from '@/lib/api';
 import { toast } from '@/components/Toast';
 import { ImageUploader } from '@/components/ImageUploader';
+import { SegmentacionPopup } from './SegmentacionPopup';
 
 type Kind = 'BANNER' | 'LOGIN_POPUP';
 type Audience = 'ALL' | 'INFLUENCERS' | 'AMBASSADORS' | 'VENDORS' | 'TENANTS';
@@ -40,6 +41,9 @@ type Broadcast = {
   mediaKind: MediaKind | null;
   mediaUrl: string | null;
   confirmLabel: string | null;
+  tenantIds?: string[];
+  modulo?: string | null;
+  vecesMax?: number;
   startsAt: string | null;
   endsAt: string | null;
   createdAt: string;
@@ -181,10 +185,19 @@ export default function DifusionAdminPage() {
         // Limpiamos campos del otro kind por si se cambió de tipo en update.
         payload.mediaKind = null;
         payload.mediaUrl = null;
+        payload.tenantIds = [];
+        payload.modulo = null;
+        payload.vecesMax = 1;
       } else {
         payload.mediaKind = dto.mediaKind || 'TEXT';
         payload.mediaUrl = dto.mediaUrl || null;
         payload.confirmLabel = dto.confirmLabel || 'He leído';
+        // Negocios y módulo son del panel del negocio: en una pieza de
+        // afiliados no significan nada y el backend los descartaría igual.
+        const paraNegocios = dto.audience === 'TENANTS';
+        payload.tenantIds = paraNegocios ? dto.tenantIds ?? [] : [];
+        payload.modulo = paraNegocios ? dto.modulo ?? null : null;
+        payload.vecesMax = dto.vecesMax ?? 1;
         payload.color = null;
         payload.customColor = null;
         payload.icon = null;
@@ -430,6 +443,19 @@ function BroadcastCard({
             <span className="text-[11px] text-mute">
               {t(AUDIENCE_LABEL_KEY[b.audience])}
             </span>
+            {b.kind === 'LOGIN_POPUP' && !!b.tenantIds?.length && (
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                {t('segChipNegocios', { n: b.tenantIds.length })}
+              </span>
+            )}
+            {b.kind === 'LOGIN_POPUP' && b.modulo && (
+              <span className="text-[11px] text-mute">· {b.modulo}</span>
+            )}
+            {b.kind === 'LOGIN_POPUP' && (b.vecesMax ?? 1) > 1 && (
+              <span className="text-[11px] text-mute">
+                · {t('segChipVeces', { n: b.vecesMax ?? 1 })}
+              </span>
+            )}
             {(b.startsAt || b.endsAt) && (
               <span className="text-[11px] text-mute">
                 · {b.startsAt ? new Date(b.startsAt).toLocaleString() : '—'} →{' '}
@@ -802,6 +828,18 @@ function EditorModal({
                   : t('audienceHintAffiliates')}
               </div>
             </Field>
+
+            {!isBanner && (
+              <SegmentacionPopup
+                paraNegocios={form.audience === 'TENANTS'}
+                value={{
+                  tenantIds: form.tenantIds ?? [],
+                  modulo: form.modulo ?? null,
+                  vecesMax: form.vecesMax ?? 1,
+                }}
+                onChange={(p) => patch(p)}
+              />
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <Field label={t('fieldStartsAt')}>
