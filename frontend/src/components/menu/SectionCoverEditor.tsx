@@ -297,14 +297,7 @@ function ImagePanel({
         </label>
         {cfg.bgImageUrl ? (
           <div className="mt-1.5 space-y-2">
-            <div className="relative rounded-lg overflow-hidden border border-line bg-bg2/40">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={cfg.bgImageUrl}
-                alt="Fondo"
-                className="w-full h-24 object-cover"
-              />
-            </div>
+            <EncuadreDeLaImagen cfg={cfg} patch={patch} />
             <div className="flex gap-2">
               <button
                 type="button"
@@ -374,8 +367,156 @@ function ImagePanel({
           { value: 'bottom', label: 'Abajo' },
           { value: 'left', label: 'Izquierda' },
           { value: 'right', label: 'Derecha' },
+          // Lo que queda al arrastrar la foto. Sin esta opción el select se
+          // quedaría mostrando «Centro» con la foto encuadrada en otro sitio.
+          ...(PALABRAS_DE_POSICION[cfg.bgPosition]
+            ? []
+            : [{ value: cfg.bgPosition, label: 'Personalizada (arrastrada)' }]),
         ]}
       />
+    </div>
+  );
+}
+
+// ─── Encuadre: arrastrar y acercar la foto ──────────────────────────
+
+const PALABRAS_DE_POSICION: Record<string, [number, number]> = {
+  center: [50, 50],
+  top: [50, 0],
+  bottom: [50, 100],
+  left: [0, 50],
+  right: [100, 50],
+};
+
+/** «30% 70%» o una palabra clave → [x, y] en porcentaje. */
+function aPorcentaje(pos: string): [number, number] {
+  if (PALABRAS_DE_POSICION[pos]) return PALABRAS_DE_POSICION[pos];
+  const m = /^\s*(-?[\d.]+)%\s+(-?[\d.]+)%\s*$/.exec(pos ?? '');
+  return m ? [Number(m[1]), Number(m[2])] : [50, 50];
+}
+
+const limitar = (n: number) => Math.min(100, Math.max(0, Math.round(n * 10) / 10));
+
+/**
+ * Marco con la misma proporción que el botón real (360 px de ancho de
+ * referencia × el alto configurado). Se arrastra la foto para elegir qué
+ * parte queda a la vista y el deslizador la acerca. Se guarda como
+ * `bgPosition` en porcentajes + `bgZoom`, que es lo que pinta
+ * SectionCoverPreview en el menú público, así que lo que se ve aquí es lo que
+ * ve el cliente.
+ */
+function EncuadreDeLaImagen({
+  cfg,
+  patch,
+}: {
+  cfg: SectionCoverConfig;
+  patch: (p: Partial<SectionCoverConfig>) => void;
+}) {
+  const marco = useRef<HTMLDivElement>(null);
+  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
+  const arrastre = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const zoom = Math.min(3, Math.max(1, Number(cfg.bgZoom) || 1));
+  const [px, py] = aPorcentaje(cfg.bgPosition);
+  const pos = `${px}% ${py}%`;
+
+  function alPresionar(e: React.PointerEvent<HTMLDivElement>) {
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    arrastre.current = { x: e.clientX, y: e.clientY, px, py };
+  }
+
+  function alMover(e: React.PointerEvent<HTMLDivElement>) {
+    const a = arrastre.current;
+    const el = marco.current;
+    if (!a || !el) return;
+    const fw = el.clientWidth;
+    const fh = el.clientHeight;
+    // Cuánto se puede desplazar la foto en cada eje: lo que sobra de ella
+    // fuera del marco (con «cubrir» y el zoom). Mover el punto de 0 % a
+    // 100 % la recorre entera, así que un píxel de dedo = un píxel de foto.
+    let rw = fw;
+    let rh = fh;
+    if (natural && natural.w && natural.h) {
+      const s =
+        cfg.bgFit === 'contain'
+          ? Math.min(fw / natural.w, fh / natural.h)
+          : Math.max(fw / natural.w, fh / natural.h);
+      rw = natural.w * s;
+      rh = natural.h * s;
+    }
+    const sobraX = Math.max(rw * zoom - fw, 1);
+    const sobraY = Math.max(rh * zoom - fh, 1);
+    // Arrastrar a la derecha muestra lo que hay a la izquierda: el punto baja.
+    const nx = limitar(a.px - ((e.clientX - a.x) / sobraX) * 100);
+    const ny = limitar(a.py - ((e.clientY - a.y) / sobraY) * 100);
+    patch({ bgPosition: `${nx}% ${ny}%` });
+  }
+
+  function alSoltar() {
+    arrastre.current = null;
+  }
+
+  return (
+    <div className="space-y-2">
+      <div
+        ref={marco}
+        onPointerDown={alPresionar}
+        onPointerMove={alMover}
+        onPointerUp={alSoltar}
+        onPointerCancel={alSoltar}
+        className="relative w-full rounded-lg overflow-hidden border border-line cursor-grab active:cursor-grabbing select-none"
+        style={{
+          aspectRatio: `360 / ${cfg.height || 220}`,
+          backgroundColor: cfg.bgColor,
+          touchAction: 'none',
+        }}
+        title="Arrastra la foto para elegir qué parte se ve"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={cfg.bgImageUrl ?? ''}
+          alt="Fondo"
+          draggable={false}
+          onLoad={(e) =>
+            setNatural({
+              w: e.currentTarget.naturalWidth,
+              h: e.currentTarget.naturalHeight,
+            })
+          }
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          style={{
+            objectFit: cfg.bgFit === 'contain' ? 'contain' : 'cover',
+            objectPosition: pos,
+            transform: zoom > 1 ? `scale(${zoom})` : undefined,
+            transformOrigin: pos,
+          }}
+        />
+        <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded-full bg-black/60 text-white text-[10px] px-2 py-0.5 pointer-events-none">
+          Arrastra para mover
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="text-[11px] text-mute w-10">Zoom</span>
+        <input
+          type="range"
+          min={1}
+          max={3}
+          step={0.05}
+          value={zoom}
+          onChange={(e) => patch({ bgZoom: Number(e.target.value) })}
+          className="flex-1"
+          aria-label="Zoom de la foto"
+        />
+        <span className="text-[11px] text-mute w-10 text-right tabular-nums">
+          {Math.round(zoom * 100)}%
+        </span>
+        <button
+          type="button"
+          className="text-[11px] text-brand hover:underline"
+          onClick={() => patch({ bgPosition: 'center', bgZoom: 1 })}
+        >
+          Centrar
+        </button>
+      </div>
     </div>
   );
 }

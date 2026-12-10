@@ -135,6 +135,14 @@ export function ajusteDeLaPortada(bgFit) {
   return 'cover';
 }
 
+/** Acercamiento de la portada (`bgZoom`), siempre un número entre 1 y 3. */
+export function zoomDeLaPortada(bgZoom) {
+  const z = Number(bgZoom);
+  // Entre 1 y 3: menos que 1 dejaría bordes vacíos con «cubrir» y más que 3
+  // ya es pixelado puro.
+  return Number.isFinite(z) ? Math.min(3, Math.max(1, z)) : 1;
+}
+
 /**
  * `object-position` equivalente al `background-position` guardado. Acepta la
  * misma sintaxis (palabras clave y porcentajes), así que se pasa tal cual;

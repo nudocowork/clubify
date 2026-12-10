@@ -11,6 +11,7 @@ import {
   ajusteDeLaPortada,
   imagenDelMenu,
   posicionDeLaPortada,
+  zoomDeLaPortada,
 } from '@/lib/menu/imagen-del-menu.mjs';
 
 /**
@@ -90,6 +91,14 @@ export function SectionCoverPreview({
         height: '100%',
         objectFit: ajusteDeLaPortada(cfg.bgFit),
         objectPosition: posicionDeLaPortada(cfg.bgPosition),
+        // Zoom alrededor del mismo punto que se encuadró: así el detalle que
+        // el dueño dejó a la vista sigue en su sitio al acercar.
+        ...(zoomDeLaPortada(cfg.bgZoom) > 1
+          ? {
+              transform: `scale(${zoomDeLaPortada(cfg.bgZoom)})`,
+              transformOrigin: posicionDeLaPortada(cfg.bgPosition),
+            }
+          : {}),
         // Un fondo no se arrastra ni abre el menú de «guardar imagen» al
         // mantener pulsado; el `<img>` tampoco debe.
         pointerEvents: 'none',

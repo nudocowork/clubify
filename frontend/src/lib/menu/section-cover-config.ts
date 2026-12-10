@@ -58,8 +58,13 @@ export type SectionCoverConfig = {
   bgColor: string;
   /** Ajuste de imagen al banner. */
   bgFit: 'cover' | 'contain';
-  /** Posición de la imagen (object-position CSS). */
-  bgPosition: 'center' | 'top' | 'bottom' | 'left' | 'right';
+  /** Posición de la imagen (object-position CSS). Una palabra clave, o el
+   *  punto exacto en porcentajes («30% 70%») cuando se arrastra la foto en
+   *  el editor para encuadrarla. */
+  bgPosition: 'center' | 'top' | 'bottom' | 'left' | 'right' | (string & {});
+  /** Acercamiento de la foto, 1 = sin zoom. Opcional: las portadas viejas
+   *  no lo traen y se ven igual que antes. */
+  bgZoom?: number;
   /** Overlay encima de la imagen para darle contraste al texto.
    *  null = sin overlay. */
   overlay: CoverOverlay | null;

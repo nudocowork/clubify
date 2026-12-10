@@ -8,6 +8,24 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-10 (238) — Portadas de botón: la foto se arrastra y se acerca
+
+Pedido de Javier: en «Portada del botón» → Imagen, poder mover y ajustar la
+foto para que se vea la parte que uno quiere (antes solo había 5 posiciones
+fijas: centro, arriba, abajo, izquierda, derecha).
+
+- El recuadro de la foto es ahora un **encuadre con la proporción real del
+  botón**: se arrastra con el mouse o el dedo y hay un deslizador de **zoom**
+  (100 %–300 %) y un botón «Centrar».
+- Se guarda en el mismo `coverConfig` (JSON): `bgPosition` pasa a admitir
+  porcentajes («30% 70%») y hay un `bgZoom` opcional. Sin migración y sin
+  tocar el backend (guarda el objeto tal cual).
+- Lo pinta `SectionCoverPreview`, que es el mismo componente del menú
+  público, InfoLinks y el editor: lo que se ve al encuadrar es lo que ve el
+  cliente. Las portadas viejas no cambian (sin `bgZoom` = 1).
+
+Despliegue: solo `node scripts/desplegar.cjs frontend`.
+
 ## 2026-12-10 (237) — Popups de difusión: a qué negocios, en qué módulo y cuántas veces
 
 Pedido de Javier: al crear un popup para negocios (Admin → Ventas →
