@@ -8,6 +8,26 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-10 (236) — Revisión diaria: 5 avisos revisados; el de Protein Station era falso
+
+Revisé los cinco avisos de la revisión diaria contra la base de producción, solo lectura (`backend/scripts/diag-revision-2026-12-10.cjs`). En la base no se cambió nada. El detalle se le mandó a Javi por SMS desde Clubify Oficial.
+
+- **TABÚ CLUB y Alaska** (comisión sobre $150, ingreso de $75):
+  - Los dos pagaron el trimestral con la oferta Hotmart `lbzv79oc`, que cobra unos 274.000 COP (~$75), no $150.
+  - Ninguna de las dos fichas tiene `subscriptionPriceUsd`, así que la comisión de TAFMPWK5 tomó el canónico de $150.
+  - TABÚ: se pagaron $15 en el corte de noviembre y correspondían $7,50.
+  - Alaska: comisión de $15 PENDIENTE (atribución manual del 9-dic) que debería ser $7,50.
+  - **Pendiente:** que Javi confirme el precio de esa oferta. Si es $75: poner el precio pactado en las dos fichas, recalcular la de Alaska antes del corte y descontar los $7,50 de TABÚ.
+- **La burguesía** (comisión sobre $50, ingreso de $68):
+  - El 2-dic Javi subió su precio de $50 a $68 (AuditLog `tenant.correccion_auditoria`). La comisión del 27-nov nació antes, sobre $50: $2,50 en lugar de $3,40, y sigue pendiente.
+  - **Más grave:** pagó por transferencia el 27-nov ($68, cubre hasta el 27-dic) y Hotmart le aprobó **dos** cobros el 5-dic (`HP4277799058` a las 13:01 y `HP1459528689` a las 13:44). Son tres pagos en 8 días. Hay que hablar con el cliente: devolver uno o extenderle el plan.
+- **Protein Station** («comisión sin ingreso» ×2): **falso positivo.**
+  - El cobro del 23-oct se devolvió: protesta el 23-nov, reembolso el 24-nov. Su ingreso está REEMBOLSADO y ya existe el ajuste `DEVOL-…` de −$7,50 para el próximo corte.
+  - El chequeo solo miraba ingresos PAGADO y no reconocía ese ajuste. Además sugería «Conciliar ingresos», que no arreglaba nada.
+  - **Arreglo** en `finance/consistencia-del-dinero.ts`: las comisiones se casan también contra ingresos REEMBOLSADOS, y `DEVOL-` se salta como `UPG`/`IMPL`/`PART`. «Ingreso sin comisión», «pago sin negocio» y «cobro de grupo» siguen mirando solo lo PAGADO.
+  - Prueba nueva en el spec: verificada en rojo sin el arreglo, y comprueba que la consulta pide REEMBOLSADO, porque el prisma falso no filtra.
+  - **Sin desplegar.**
+
 ## 2026-12-08 (235) — Equipo: dos roles por persona, Fidelización y Facturación
 
 Decisión de Jhon: los roles del POS se asignan en **Equipo**, no en el asistente del POS. Cada persona tiene dos apartados:

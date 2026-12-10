@@ -130,7 +130,13 @@ export async function revisarConsistencia(
   const hasta = new Date(ahora.getTime() - 2 * DIA);
   const out: Inconsistencia[] = [];
 
-  const ingresos: Array<{
+  // Se leen también los REEMBOLSADOS, pero SOLO para casar comisiones: un cobro
+  // devuelto sí existió y su comisión se revierte con un ajuste DEVOL-. Sin
+  // ellos, Protein Station (revisión del 2026-12-10) avisaba «comisión sin
+  // ingreso» por la comisión del cobro devuelto y por su propio ajuste, y el
+  // arreglo sugerido («Conciliar ingresos») no cambiaba nada. B, C y E siguen
+  // mirando solo lo PAGADO.
+  const todos: Array<{
     externalTxId: string;
     tenantId: string | null;
     businessGroupId: string | null;
@@ -138,18 +144,20 @@ export async function revisarConsistencia(
     grossUsd: unknown;
     saleDate: Date;
     category: string | null;
+    status?: string | null;
     payerWhiteLabelId?: string | null;
   }> = await prisma.incomeRecord.findMany({
     where: combinar(
-      { status: 'PAGADO', saleDate: { gte: new Date(desde.getTime() - MARGEN), lte: ahora } },
+      { status: { in: ['PAGADO', 'REEMBOLSADO'] }, saleDate: { gte: new Date(desde.getTime() - MARGEN), lte: ahora } },
       await alcanceDeMarca(prisma, true),
     ),
     select: {
       externalTxId: true, tenantId: true, businessGroupId: true, brandName: true,
-      grossUsd: true, saleDate: true, category: true, payerWhiteLabelId: true,
+      grossUsd: true, saleDate: true, category: true, status: true, payerWhiteLabelId: true,
     },
   });
-  const ingresoPorTx = new Map(ingresos.map((i) => [i.externalTxId, i]));
+  const ingresos = todos.filter((i) => (i.status ?? 'PAGADO') === 'PAGADO');
+  const ingresoPorTx = new Map(todos.map((i) => [i.externalTxId, i]));
 
   const comisiones: Array<{
     id: string;
@@ -182,11 +190,12 @@ export async function revisarConsistencia(
     // Implementación, upgrade, equipo y las manuales del reporte de comisiones
     // tienen su propio dinero (no un cobro de plan).
     // Las participaciones (PART-) cuelgan de su ingreso por `ingresoId`, no de un referido.
-    if (c.periodKey && /^(UPG|IMPL|ONCE|EQUIPO|MANUAL|PART)/.test(c.periodKey)) continue;
+    // DEVOL- es el ajuste negativo de un cobro devuelto: su «cobro» es la devolución.
+    if (c.periodKey && /^(UPG|IMPL|ONCE|EQUIPO|MANUAL|PART|DEVOL)/.test(c.periodKey)) continue;
     const fecha = c.businessDate ?? c.createdAt;
     const quien = c.businessGroup?.name ?? c.referralUse?.tenant?.brandName ?? '—';
     const porTx = c.hotmartTransactionId ? ingresoPorTx.get(c.hotmartTransactionId) : undefined;
-    const delDueño = ingresos.find((i) =>
+    const delDueño = todos.find((i) =>
       (c.businessGroupId ? i.businessGroupId === c.businessGroupId : i.tenantId && i.tenantId === c.referralUse?.tenantId) &&
       cerca(i.saleDate, fecha),
     );

@@ -50,6 +50,32 @@ describe('consistencia del dinero: abono fuera de Contabilidad', () => {
     expect(lista).toContainEqual({ tipo: 'ABONO_FUERA_DEL_LIBRO', quien: 'Paicoat', detalle: '$20.9 del 2026-09-17' });
   });
 
+  it('cobro devuelto: ni su comisión ni el ajuste DEVOL- son «comisión sin ingreso» (Protein Station)', async () => {
+    const negocio = { tenantId: 't-protein', tenant: { brandName: 'Protein Station' } };
+    const prisma = {
+      ...vacio,
+      $queryRawUnsafe: vi.fn(async () => []),
+      incomeRecord: {
+        findMany: vi.fn(async () => [{
+          externalTxId: 'HP0032012122', tenantId: 't-protein', businessGroupId: null, brandName: 'Protein Station',
+          grossUsd: '150', saleDate: new Date('2026-10-23T13:28:00Z'), category: 'RENOVACION', status: 'REEMBOLSADO',
+        }]),
+      },
+      commission: {
+        findMany: vi.fn(async () => [
+          { id: 'c1', hotmartTransactionId: null, businessDate: new Date('2026-10-23T13:28:00Z'), createdAt: new Date('2026-10-23T13:30:00Z'),
+            baseAmountUsd: 150, businessGroupId: null, periodKey: '2026-10', referralUse: negocio, businessGroup: null },
+          { id: 'c2', hotmartTransactionId: null, businessDate: new Date('2026-11-24T03:41:00Z'), createdAt: new Date('2026-11-24T03:41:00Z'),
+            baseAmountUsd: null, businessGroupId: null, periodKey: 'DEVOL-HP0032012122-x', referralUse: negocio, businessGroup: null },
+        ]),
+      },
+    };
+    const lista = await revisarConsistencia(prisma, new Date('2026-12-10T13:00:00Z'));
+    expect(lista).toEqual([]);
+    // El falso no filtra: sin esto, quitar REEMBOLSADO de la consulta no pondría la prueba en rojo.
+    expect(JSON.stringify(prisma.incomeRecord.findMany.mock.calls[0])).toContain('REEMBOLSADO');
+  });
+
   it('si esa consulta falla, el resto de la revisión sale igual', async () => {
     const prisma = { ...vacio, $queryRawUnsafe: vi.fn(async () => { throw new Error('caída'); }) };
     await expect(revisarConsistencia(prisma, new Date('2026-11-04T13:00:00Z'))).resolves.toEqual([]);
