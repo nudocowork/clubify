@@ -8,6 +8,29 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-11 (240) — Subir imágenes en Safari: el recortador ya no se queda mudo
+
+Samu (Mac, Safari) subía la imagen de un popup en Difusión y «no pasaba
+nada»; en Chrome sí funcionaba. En el servidor no llegó ninguna subida: se
+moría en el navegador, dentro del recortador de `ImageUploader`.
+
+El recortador tenía tres salidas sin aviso, las tres sensibles a Safari:
+1. `crossOrigin = 'anonymous'` también en la URL `blob:` del archivo local →
+   si no carga, el botón «Listo» queda deshabilitado para siempre.
+2. Para detectar transparencia copiaba la foto ENTERA a un lienzo de su tamaño
+   original (una foto de cámara pasa del tope de memoria de lienzos de
+   Safari). Ahora muestrea las 4 esquinas en un lienzo de 1×1.
+3. `canvas.toBlob` → `null` cerraba el recortador sin subir nada.
+
+Ahora todas esas fallas van a `onFallo`: se sube el archivo original sin
+recortar (pasa igual por la política de peso) o, si era un «Ajustar» de una
+imagen ya subida, se muestra el motivo. Afecta a TODOS los `ImageUploader`
+(productos, logos, popups…), no solo a Difusión.
+
+**No reproducido en Safari** (aquí no hay Mac): si sigue fallando, ahora sale
+un mensaje en rojo; pedir captura de ese mensaje.
+Despliegue: `desplegar.cjs frontend`.
+
 ## 2026-12-11 (239) — Difusión interna abierta al MARKETING de Clubify (Samu)
 
 Pedido de Javier: el panel Admin → Ventas → Difusión interna tiene que

@@ -57,6 +57,9 @@ export function ImageUploader({
   const [err, setErr] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
+  // El archivo tal cual lo eligió la persona: si el recortador falla (Safari,
+  // ver CropperModal.onFallo) se sube este en vez de quedarse sin hacer nada.
+  const original = useRef<File | null>(null);
 
   function problemaDePeso(f: Blob, trasRecortar: boolean): string | null {
     const p = validarArchivo(
@@ -115,6 +118,7 @@ export function ImageUploader({
     if (crop) {
       // Crear URL local para el cropper, luego se sube el blob recortado
       const url = URL.createObjectURL(file);
+      original.current = file;
       setCropSrc(url);
     } else {
       uploadBlob(file);
@@ -177,7 +181,20 @@ export function ImageUploader({
         onConfirm={(blob) => {
           URL.revokeObjectURL(cropSrc);
           setCropSrc(null);
+          original.current = null;
           uploadBlob(blob, true);
+        }}
+        onFallo={(motivo) => {
+          // 2026-12-11: en Safari (Samu, Difusión) elegir la foto «no hacía
+          // nada». El recortador tenía tres salidas mudas; ahora todas llegan
+          // aquí. Con el archivo original a mano se sube sin recortar; si era
+          // un «Ajustar» de una imagen ya subida, se explica.
+          URL.revokeObjectURL(cropSrc);
+          setCropSrc(null);
+          const f = original.current;
+          original.current = null;
+          if (f) uploadBlob(f, false);
+          else setErr(motivo);
         }}
       />
     );
@@ -298,6 +315,7 @@ function CropperModal({
   ladoMaximo,
   onConfirm,
   onCancel,
+  onFallo,
 }: {
   src: string;
   aspect: number;
@@ -305,6 +323,8 @@ function CropperModal({
   ladoMaximo: number;
   onConfirm: (blob: Blob) => void;
   onCancel: () => void;
+  /** El navegador no pudo cargar o recortar la foto. Nunca quedarse mudo. */
+  onFallo: (motivo: string) => void;
 }) {
   const t = useTranslations('image_uploader');
   const containerRef = useRef<HTMLDivElement>(null);
@@ -355,7 +375,9 @@ function CropperModal({
 
   useEffect(() => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    // Solo para la URL remota (pasa por el proxy con CORS). En un `blob:`
+    // no hace falta, y Safari puede negarse a cargarlo con crossOrigin puesto.
+    if (!loadSrc.startsWith('blob:')) img.crossOrigin = 'anonymous';
     img.onload = () => {
       imgRef.current = img;
       setImgSize({ w: img.naturalWidth, h: img.naturalHeight });
@@ -367,6 +389,7 @@ function CropperModal({
     };
     img.onerror = () => {
       setImgLoaded(false);
+      onFallo('El navegador no pudo abrir esta imagen para recortarla. Prueba con un JPG o PNG.');
     };
     img.src = loadSrc;
   }, [loadSrc]);
@@ -406,6 +429,16 @@ function CropperModal({
   async function confirm() {
     if (!imgRef.current || !imgLoaded) return;
     setExporting(true);
+    try {
+      exportar();
+    } catch {
+      setExporting(false);
+      onFallo('No se pudo recortar la imagen en este navegador.');
+    }
+  }
+
+  function exportar() {
+    if (!imgRef.current) return;
 
     // Calcular el rect sobre la imagen original que está visible en el frame.
     // En el viewport: la imagen se renderiza centrada, luego shifted por pos,
@@ -430,7 +463,11 @@ function CropperModal({
     canvas.width = OUT_W;
     canvas.height = OUT_H;
     const ctx = canvas.getContext('2d');
-    if (!ctx) { setExporting(false); return; }
+    if (!ctx) {
+      setExporting(false);
+      onFallo('No se pudo recortar la imagen en este navegador.');
+      return;
+    }
     // Calidad del re-sampling al hacer drawImage — high preserva
     // detalle fino al reducir.
     ctx.imageSmoothingEnabled = true;
@@ -455,23 +492,23 @@ function CropperModal({
       }
     }
     // Heurística mejor: muestrear las 4 esquinas de la imagen original
+    // Cada esquina se copia sola a un lienzo de 1×1. Antes se copiaba la foto
+    // ENTERA a un lienzo de su tamaño original: con una foto de cámara eso
+    // pasa del tope de memoria de lienzos de Safari y el recorte moría mudo.
     if (!sourceHasAlpha && pctx) {
-      const cornerProbe = document.createElement('canvas');
-      cornerProbe.width = imgSize.w;
-      cornerProbe.height = imgSize.h;
-      const cctx = cornerProbe.getContext('2d');
-      if (cctx) {
-        cctx.drawImage(imgRef.current, 0, 0);
-        try {
-          const checks: Array<[number, number]> = [
-            [0, 0],
-            [imgSize.w - 1, 0],
-            [0, imgSize.h - 1],
-            [imgSize.w - 1, imgSize.h - 1],
-          ];
-          sourceHasAlpha = checks.some(([x, y]) => cctx.getImageData(x, y, 1, 1).data[3] < 255);
-        } catch {}
-      }
+      const checks: Array<[number, number]> = [
+        [0, 0],
+        [imgSize.w - 1, 0],
+        [0, imgSize.h - 1],
+        [imgSize.w - 1, imgSize.h - 1],
+      ];
+      try {
+        sourceHasAlpha = checks.some(([x, y]) => {
+          pctx.clearRect(0, 0, 1, 1);
+          pctx.drawImage(imgRef.current!, x, y, 1, 1, 0, 0, 1, 1);
+          return pctx.getImageData(0, 0, 1, 1).data[3] < 255;
+        });
+      } catch {}
     }
 
     if (!sourceHasAlpha) {
@@ -489,7 +526,11 @@ function CropperModal({
     canvas.toBlob(
       (blob) => {
         setExporting(false);
-        if (blob) {
+        if (!blob) {
+          onFallo('No se pudo recortar la imagen en este navegador.');
+          return;
+        }
+        {
           const tipo = blob.type || format;
           const ext = tipo === 'image/webp' ? 'webp' : tipo === 'image/png' ? 'png' : 'jpg';
           const file = new File([blob], `recorte.${ext}`, { type: tipo });
