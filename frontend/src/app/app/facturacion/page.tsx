@@ -76,6 +76,16 @@ export default function FacturacionPage() {
  * dos menús juntos confundían). En el celular, donde la barra lateral es un
  * cajón, arriba va una barra con el nombre del negocio y el interruptor.
  */
+/**
+ * Nudo Session es la cuenta de demostración del piloto: en el POS abre el
+ * negocio de ejemplo de Jhon («nudo», con mesas, carta y ventas) en vez de su
+ * propio id. Con su id el POS lo trata como negocio nuevo y le pide el
+ * asistente de alta de 8 pasos, que no se quiere llenar para probar ni mostrar.
+ */
+const NEGOCIO_DEMO_POS: Record<string, string> = {
+  '0fa98aa8-cd75-49a2-903b-114d584b53c1': 'nudo',
+};
+
 function PosPantallaCompleta({ pase, error }: { pase: string | null; error: string | null }) {
   const [cargado, setCargado] = useState(false);
   const [negocio, setNegocio] = useState<string | null>(null);
@@ -132,7 +142,7 @@ function PosPantallaCompleta({ pase, error }: { pase: string | null; error: stri
             // ni el POS armándose a pedazos. Sin ?negocio= el POS abriría el
             // último negocio usado en este navegador, que puede ser otro.
             <iframe
-              src={`/app/facturacion/pos/${encodeURIComponent(pase)}/index.html?negocio=${encodeURIComponent(negocioId)}&nombre=${encodeURIComponent(negocio ?? '')}&como=gerente#/f/salon`}
+              src={`/app/facturacion/pos/${encodeURIComponent(pase)}/index.html?negocio=${encodeURIComponent(NEGOCIO_DEMO_POS[negocioId] ?? negocioId)}&nombre=${encodeURIComponent(negocio ?? '')}&como=gerente#/f/salon`}
               title="Clubify Facturación"
               data-pos-clubify=""
               onLoad={() => setCargado(true)}

@@ -8,6 +8,20 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-11 (242) — Nudo Session abre el POS de ejemplo, sin asistente de alta
+
+**Qué:** en Nudo Session → Facturación salía el asistente de alta del POS (8
+pasos: datos para facturar, PIN, equipo, mesas, carta, caja, DIAN) porque su id
+no tiene «perfil» guardado. Javier no quiere llenarlo para el piloto. Ahora
+Nudo Session abre el negocio de ejemplo de Jhon (`?negocio=nudo`: mesas, carta
+y ventas de muestra), sin pedir nada.
+
+**Dónde:** `frontend/src/app/app/facturacion/page.tsx`, mapa `NEGOCIO_DEMO_POS`
+(solo `0fa98aa8…` → `nudo`). No se tocó el código de Jhon en `pos-prototipo/`.
+Cualquier otro negocio con Facturación sigue viendo el asistente.
+
+**Ojo:** los datos siguen en el navegador (localStorage), como todo el prototipo.
+
 ## 2026-12-11 (241) — Popups: título y contenido opcionales
 
 **Qué:** en Difusión interna, el popup ya no obliga a poner título ni texto. Basta
