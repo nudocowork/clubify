@@ -23,7 +23,8 @@ import { CurrentUser, AuthUser } from '../common/decorators/current-user.decorat
 import { Roles } from '../common/decorators/roles.decorator';
 
 @Controller('admin/broadcasts')
-@Roles('SUPER_ADMIN')
+// MARKETING también (solo el de Clubify: lo remata el servicio).
+@Roles('SUPER_ADMIN', 'MARKETING')
 export class BroadcastsAdminController {
   constructor(private svc: BroadcastsService) {}
 

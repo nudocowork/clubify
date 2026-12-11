@@ -163,3 +163,25 @@ describe('popups · cuántas veces', () => {
     expect(lecturas).toEqual([]);
   });
 });
+
+describe('popups · quién los administra', () => {
+  const svc = () =>
+    new BroadcastsService({
+      broadcast: { findMany: async () => [] },
+    } as any);
+
+  it('el MARKETING de Clubify puede listar y crear (Samu)', async () => {
+    const u = { id: 'm1', role: 'MARKETING', whiteLabelId: null } as any;
+    await expect(svc().list(u)).resolves.toEqual([]);
+  });
+
+  it('el MARKETING de otra marca blanca no', async () => {
+    const u = { id: 'm2', role: 'MARKETING', whiteLabelId: 'sellea' } as any;
+    await expect(svc().list(u)).rejects.toThrow();
+  });
+
+  it('un afiliado tampoco', async () => {
+    const u = { id: 'a1', role: 'AFFILIATE_VENDOR', whiteLabelId: null } as any;
+    await expect(svc().list(u)).rejects.toThrow();
+  });
+});

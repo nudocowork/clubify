@@ -8,6 +8,23 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-11 (239) — Difusión interna abierta al MARKETING de Clubify (Samu)
+
+Pedido de Javier: el panel Admin → Ventas → Difusión interna tiene que
+salirle a Samu (`samu@gmail.com`, rol MARKETING), que va a armar los popups
+para los negocios.
+
+- Backend: `admin/broadcasts` pasa a `@Roles('SUPER_ADMIN','MARKETING')` y el
+  servicio deja entrar al MARKETING **solo si no tiene marca blanca**
+  (`whiteLabelId` null = Clubify). Un MARKETING de otra marca sigue con 403:
+  las piezas son de Clubify.
+- Frontend: el item del menú ya no lleva `hideForMarketing`.
+- El buscador de negocios de la segmentación usa `GET /tenants`, que ya
+  admitía MARKETING.
+
+Pruebas: 3 nuevas en `popup-segmentacion.spec.ts`.
+Despliegue: `desplegar.cjs backend` y luego `frontend`.
+
 ## 2026-12-10 (238) — Portadas de botón: la foto se arrastra y se acerca
 
 Pedido de Javier: en «Portada del botón» → Imagen, poder mover y ajustar la

@@ -157,8 +157,15 @@ export function rutaCasa(modulo: string | null, ruta: string | null) {
   return r === modulo || r.startsWith(modulo + '/');
 }
 
-function isSuperAdmin(role: Role | null | undefined) {
-  return role === 'SUPER_ADMIN';
+/**
+ * Quién administra la difusión: SUPER_ADMIN y el MARKETING de Clubify
+ * (2026-12-11, Samu arma los popups para los negocios). Un MARKETING de otra
+ * marca blanca no: las piezas son de Clubify y llegan a sus negocios y a su
+ * red de ventas.
+ */
+function puedeGestionar(user: AuthUser) {
+  if (user.role === 'SUPER_ADMIN') return true;
+  return user.role === 'MARKETING' && !user.whiteLabelId;
 }
 
 function toDateOrNull(v: string | Date | null | undefined): Date | null {
@@ -176,7 +183,7 @@ export class BroadcastsService {
   // -----------------------------------------------------------------------
 
   async list(user: AuthUser, filters: ListBroadcastFilters = {}) {
-    if (!isSuperAdmin(user.role)) throw new ForbiddenException();
+    if (!puedeGestionar(user)) throw new ForbiddenException();
     const where: Prisma.BroadcastWhereInput = {};
     if (filters.kind) where.kind = filters.kind;
     if (filters.audience) where.audience = filters.audience;
@@ -194,7 +201,7 @@ export class BroadcastsService {
   }
 
   async get(user: AuthUser, id: string) {
-    if (!isSuperAdmin(user.role)) throw new ForbiddenException();
+    if (!puedeGestionar(user)) throw new ForbiddenException();
     const b = await this.prisma.broadcast.findUnique({
       where: { id },
       include: {
@@ -207,7 +214,7 @@ export class BroadcastsService {
   }
 
   async create(user: AuthUser, dto: CreateBroadcastDto) {
-    if (!isSuperAdmin(user.role)) throw new ForbiddenException();
+    if (!puedeGestionar(user)) throw new ForbiddenException();
     if (!dto.title?.trim()) throw new ForbiddenException('Falta el título');
     if (!dto.description?.trim())
       throw new ForbiddenException('Falta la descripción');
@@ -241,7 +248,7 @@ export class BroadcastsService {
   }
 
   async update(user: AuthUser, id: string, dto: UpdateBroadcastDto) {
-    if (!isSuperAdmin(user.role)) throw new ForbiddenException();
+    if (!puedeGestionar(user)) throw new ForbiddenException();
     const existing = await this.prisma.broadcast.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Broadcast no encontrado');
 
@@ -280,7 +287,7 @@ export class BroadcastsService {
   }
 
   async disable(user: AuthUser, id: string) {
-    if (!isSuperAdmin(user.role)) throw new ForbiddenException();
+    if (!puedeGestionar(user)) throw new ForbiddenException();
     const existing = await this.prisma.broadcast.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Broadcast no encontrado');
     return this.prisma.broadcast.update({
@@ -295,7 +302,7 @@ export class BroadcastsService {
    * "pending" y "rate" derivados.
    */
   async metricsFor(user: AuthUser, id: string) {
-    if (!isSuperAdmin(user.role)) throw new ForbiddenException();
+    if (!puedeGestionar(user)) throw new ForbiddenException();
     const b = await this.prisma.broadcast.findUnique({
       where: { id },
       select: { id: true, audience: true, tenantIds: true },
@@ -467,7 +474,7 @@ export class BroadcastsService {
   }
 
   async guardarRotacion(user: AuthUser, dto: Partial<RotacionPopups>) {
-    if (!isSuperAdmin(user.role)) throw new ForbiddenException();
+    if (!puedeGestionar(user)) throw new ForbiddenException();
     const actual = await this.rotacion();
     const horas = Number(dto.horas);
     const valor: RotacionPopups = {

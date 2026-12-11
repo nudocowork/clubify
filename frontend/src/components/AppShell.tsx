@@ -932,7 +932,7 @@ export default function AppShell({
                 // el menú no era protección.
                 { href: '/admin/sales-teams', label: tNav('salesTeams'), icon: 'users', hideForMarketing: true, requiresBrandModule: 'SALES_TEAMS' },
                 { href: '/admin/sales-leaderboard', label: tNav('crmLeaderboard'), icon: 'trend-up', hideForMarketing: true, clubifyOnly: true },
-                { href: '/admin/ventas/difusion', label: tNav('internalBroadcast'), icon: 'spark', hideForMarketing: true, clubifyOnly: true },
+                { href: '/admin/ventas/difusion', label: tNav('internalBroadcast'), icon: 'spark', clubifyOnly: true },
               ],
             },
             {
