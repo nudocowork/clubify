@@ -463,10 +463,14 @@ function BroadcastCard({
               </span>
             )}
           </div>
-          <div className="font-semibold text-sm leading-tight mb-1">{b.title}</div>
-          <div className="text-xs text-mute leading-relaxed line-clamp-2">
-            {b.description}
+          <div className="font-semibold text-sm leading-tight mb-1">
+            {b.title || <span className="text-mute italic">{t('sinTitulo')}</span>}
           </div>
+          {b.description && (
+            <div className="text-xs text-mute leading-relaxed line-clamp-2">
+              {b.description}
+            </div>
+          )}
           {b.kind === 'BANNER' ? (
             <div className="mt-3">
               <BannerPreview b={b} />
@@ -555,10 +559,15 @@ function BannerPreview({ b }: { b: Partial<Broadcast> }) {
 
 function PopupPreview({ b }: { b: Partial<Broadcast> }) {
   const t = useTranslations('admin_ventas_difusion');
+  // Los textos de ejemplo solo mientras el popup está vacío: si ya tiene algo,
+  // la vista previa enseña exactamente lo que verá el negocio.
+  const vacio = !b.title?.trim() && !b.description?.trim() && !b.mediaUrl;
+  const titulo = b.title?.trim() || (vacio ? t('previewPopupTitle') : '');
+  const texto = b.description?.trim() || (vacio ? t('previewPopupContent') : '');
   return (
     <div className="bg-bg2 rounded-xl p-4">
       <div className="bg-white rounded-xl p-4 shadow-sm">
-        <div className="font-bold text-base mb-2">{b.title || t('previewPopupTitle')}</div>
+        {titulo && <div className="font-bold text-base mb-2">{titulo}</div>}
         {b.mediaKind === 'IMAGE' && b.mediaUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={b.mediaUrl} alt="" className="w-full rounded-lg mb-2" />
@@ -579,9 +588,9 @@ function PopupPreview({ b }: { b: Partial<Broadcast> }) {
             📄 {t('viewDocument')}
           </a>
         )}
-        <div className="text-sm text-mute whitespace-pre-wrap mb-3">
-          {b.description || t('previewPopupContent')}
-        </div>
+        {texto && (
+          <div className="text-sm text-mute whitespace-pre-wrap mb-3">{texto}</div>
+        )}
         <button className="btn-primary w-full">
           {b.confirmLabel || t('defaultConfirmLabel')}
         </button>
@@ -609,12 +618,20 @@ function EditorModal({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.title?.trim()) {
-      toast(t('errorMissingTitle'), 'error');
-      return;
-    }
-    if (!form.description?.trim()) {
-      toast(t('errorMissingDescription'), 'error');
+    // El banner es solo texto: sin título ni descripción no muestra nada. El
+    // popup puede ser solo una imagen o un video, así que basta con UNA de las
+    // tres cosas; lo que no se aporta no se pinta.
+    if (form.kind === 'BANNER') {
+      if (!form.title?.trim()) {
+        toast(t('errorMissingTitle'), 'error');
+        return;
+      }
+      if (!form.description?.trim()) {
+        toast(t('errorMissingDescription'), 'error');
+        return;
+      }
+    } else if (!form.title?.trim() && !form.description?.trim() && !form.mediaUrl) {
+      toast(t('errorPopupVacio'), 'error');
       return;
     }
     setBusy(true);
@@ -654,22 +671,22 @@ function EditorModal({
         <form onSubmit={submit} className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5">
           {/* Formulario */}
           <div className="flex flex-col gap-3">
-            <Field label={t('fieldTitle')}>
+            <Field label={isBanner ? t('fieldTitle') : `${t('fieldTitle')} ${t('opcional')}`}>
               <input
                 className="input"
                 value={form.title ?? ''}
                 onChange={(e) => patch({ title: e.target.value })}
                 placeholder={isBanner ? t('phTitleBanner') : t('phTitlePopup')}
-                required
+                required={isBanner}
               />
             </Field>
-            <Field label={isBanner ? t('fieldDescription') : t('fieldContent')}>
+            <Field label={isBanner ? t('fieldDescription') : `${t('fieldContent')} ${t('opcional')}`}>
               <textarea
                 className="input min-h-[100px]"
                 value={form.description ?? ''}
                 onChange={(e) => patch({ description: e.target.value })}
                 placeholder={isBanner ? t('phDescriptionBanner') : t('phDescriptionPopup')}
-                required
+                required={isBanner}
               />
             </Field>
 

@@ -215,15 +215,21 @@ export class BroadcastsService {
 
   async create(user: AuthUser, dto: CreateBroadcastDto) {
     if (!puedeGestionar(user)) throw new ForbiddenException();
-    if (!dto.title?.trim()) throw new ForbiddenException('Falta el título');
-    if (!dto.description?.trim())
-      throw new ForbiddenException('Falta la descripción');
+    // El banner es solo texto; el popup puede ser solo una imagen o un video.
+    // Las columnas no admiten null: lo que falta se guarda como cadena vacía.
+    if (dto.kind === 'BANNER') {
+      if (!dto.title?.trim()) throw new ForbiddenException('Falta el título');
+      if (!dto.description?.trim())
+        throw new ForbiddenException('Falta la descripción');
+    } else if (!dto.title?.trim() && !dto.description?.trim() && !dto.mediaUrl) {
+      throw new ForbiddenException('El popup necesita un título, un texto o un archivo');
+    }
 
     return this.prisma.broadcast.create({
       data: {
         kind: dto.kind,
-        title: dto.title.trim(),
-        description: dto.description,
+        title: dto.title?.trim() ?? '',
+        description: dto.description ?? '',
         audience: dto.audience ?? 'ALL',
         isActive: dto.isActive ?? true,
         color: dto.color ?? null,

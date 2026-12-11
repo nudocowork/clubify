@@ -110,7 +110,7 @@ export function LoginPopupBroadcast() {
   return (
     <div className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
       <div className="bg-white rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 animate-in zoom-in-95 fade-in duration-150 shadow-2xl">
-        <div className="font-bold text-lg mb-3">{popup.title}</div>
+        {popup.title?.trim() && <div className="font-bold text-lg mb-3">{popup.title}</div>}
 
         {popup.mediaKind === 'IMAGE' && popup.mediaUrl && (
           // eslint-disable-next-line @next/next/no-img-element
@@ -141,9 +141,11 @@ export function LoginPopupBroadcast() {
           </a>
         )}
 
-        <div className="text-sm text-ink whitespace-pre-wrap leading-relaxed mb-5">
-          {popup.description}
-        </div>
+        {popup.description?.trim() && (
+          <div className="text-sm text-ink whitespace-pre-wrap leading-relaxed mb-5">
+            {popup.description}
+          </div>
+        )}
 
         <button
           onClick={confirm}

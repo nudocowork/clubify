@@ -8,6 +8,22 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-11 (241) — Popups: título y contenido opcionales
+
+**Qué:** en Difusión interna, el popup ya no obliga a poner título ni texto. Basta
+con UNA de tres cosas: título, texto o archivo (imagen/video/audio/PDF). Lo que
+no se llena no se pinta en el popup del negocio. El banner sigue exigiendo los
+dos porque es solo texto.
+
+**Dónde:** `difusion/page.tsx` (validación, etiquetas «(opcional)», vista previa
+sin textos de ejemplo cuando ya hay contenido, tarjeta «Sin título»),
+`LoginPopupBroadcast.tsx` (no pinta título/texto vacíos),
+`broadcasts.service.ts` (create: misma regla; guarda `''` porque las columnas
+son NOT NULL — sin migración).
+
+**Verificado:** tsc backend y frontend, vitest `src/broadcasts` (29), eslint.
+Pendiente desplegar backend y frontend.
+
 ## 2026-12-11 (240) — Subir imágenes en Safari: el recortador ya no se queda mudo
 
 Samu (Mac, Safari) subía la imagen de un popup en Difusión y «no pasaba
