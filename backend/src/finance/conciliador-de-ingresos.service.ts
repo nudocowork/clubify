@@ -18,6 +18,7 @@ import { IncomeRecordService } from './income-record.service';
 import type { CategoriaDeIngreso } from './categorias-de-ingreso';
 import { esPruebaGratisHotmart } from '../billing/prueba-gratis-hotmart';
 import { ingresoDelPagoConAbono } from '../billing/abono-hotmart';
+import { precioDelCobroConDescuento, usdDelCobro } from '../billing/oferta-con-descuento';
 
 /**
  * CONCILIADOR DE INGRESOS — la red que hace que Contabilidad no dependa de que
@@ -743,6 +744,19 @@ export class ConciliadorDeIngresosService {
     // 20 del abono ya están en el libro). Ver abono-hotmart.ts.
     const conAbono = ingresoDelPagoConAbono(compra?.offer?.code, compra?.recurrence_number);
     if (conAbono != null) return conAbono;
+    // Oferta de descuento («Trimestral 50% Off» = 75): la misma regla que el
+    // webhook usa para el ingreso y la comisión. Sin esto, un cobro que apunta
+    // el conciliador volvía a entrar a 150 (TABÚ, Alaska).
+    const periodoDelPlan = parsePlanPeriodLabel(payload?.data?.subscription?.plan?.name) ?? tenant?.planPeriodicity ?? null;
+    const conDescuento = precioDelCobroConDescuento({
+      codigoDeOferta: compra?.offer?.code,
+      nombreDelPlan: payload?.data?.subscription?.plan?.name,
+      nombreDeLaOferta: compra?.offer?.name,
+      cupon: compra?.offer?.coupon_code,
+      canonicoUsd: periodoDelPlan ? await getCanonicalBundlePrice(this.prisma, periodoDelPlan) : null,
+      usdCobrado: usdDelCobro(compra),
+    });
+    if (conDescuento) return conDescuento.precioUsd;
     if (tenant?.subscriptionPriceUsd != null) {
       const n = Number(tenant.subscriptionPriceUsd);
       if (Number.isFinite(n) && n > 0) return n;

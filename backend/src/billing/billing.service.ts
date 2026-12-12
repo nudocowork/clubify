@@ -41,6 +41,7 @@ import {
 } from './revertir-devolucion';
 import { MARCA_DE_ANULACION, motivoDeAnulacion } from './anular-comisiones-de-reembolso';
 import { PREFIJO_AJUSTE } from './revertir-devolucion';
+import { buscarPagoVigente, cicloDeUnCobro, periodoAjustado, type PagoVigente } from './pago-vigente';
 import { IncomeRecordService } from '../finance/income-record.service';
 import { HotmartApiService } from './hotmart-api.service';
 import { invalidateTenantStatusCache } from '../common/guards/tenant-status.guard';
@@ -189,7 +190,8 @@ export class BillingService {
       | 'suspendido'
       | 'pago_procesado'
       | 'autoreactivado'
-      | 'cancelado',
+      | 'cancelado'
+      | 'sigue_activo',
     brandName: string,
     opts?: {
       amountUsd?: number | null;
@@ -201,10 +203,15 @@ export class BillingService {
       desconectado?: boolean;
       /** Solo en 'cancelado': hasta cuándo sigue activo, si no se desconectó. */
       hasta?: Date | null;
+      /** Solo en 'sigue_activo': qué pasó (reembolso, cancelación en la pasarela…). */
+      detalle?: string;
     },
   ): Promise<void> {
     const body =
-      kind === 'cancelado'
+      kind === 'sigue_activo'
+        ? `ℹ️ ${brandName}: ${opts?.detalle ?? 'movimiento en la pasarela'}. Tiene un pago vigente` +
+          `${opts?.hasta ? ` hasta el ${fmtSmsDate(opts.hasta)}` : ''}: el negocio SIGUE ACTIVO y no se le avisó nada al cliente. (Clubify)`
+        : kind === 'cancelado'
         ? textoDeCancelacion(brandName, opts?.motivo ?? 'cancelacion', {
             desconectado: opts?.desconectado ?? false,
             hasta: opts?.hasta ?? null,
@@ -651,9 +658,17 @@ export class BillingService {
     const now = new Date();
     const origen = t.canceledAt ? origenQueManda(t.cancelSource, opts.origen) : opts.origen;
     const manda = origen === opts.origen;
-    const desconectar =
+    let desconectar =
       t.status !== 'SUSPENDED' &&
       (opts.desconectar === 'ya' || desconectaAlCancelar(t, now));
+    // `desconectaAlCancelar` lee «cobro fallido» como «no le quedan días
+    // pagados». No es cierto si otro pago cubre hoy (la burguesía, 2026-12-12:
+    // falló una 2.ª suscripción de Hotmart con el mes pagado por
+    // transferencia). Con días pagados, la cancelación respeta lo pagado.
+    if (desconectar && opts.desconectar === 'segun_lo_pagado') {
+      const vigente = await this.pagoVigente(tenantId, { hoy: now }).catch(() => null);
+      if (vigente) desconectar = false;
+    }
     await this.prisma.tenant.update({
       where: { id: tenantId },
       data: {
@@ -898,17 +913,24 @@ export class BillingService {
     });
     // Lo que se decidió de verdad: un pago sustituto lo vuelve «cobro viejo».
     const esDelPeriodoActual = r.esDelPeriodoActual;
-    await this.notifyBillingTeam(
-      'cancelado',
-      esDelPeriodoActual
-        ? `${t.brandName} (registrada por un colaborador)`
-        : `${t.brandName} (cobro ANTERIOR ${tx}; el negocio sigue activo, solo se revirtió el dinero)`,
-      {
-        motivo: body.tipo === 'CONTRACARGO' ? 'contracargo' : 'reembolso',
-        desconectado: !!r.cancelacion?.desconectadoAhora,
-        hasta: null,
-      },
-    ).catch(() => null);
+    if (r.pagoVigente) {
+      await this.notifyBillingTeam('sigue_activo', t.brandName, {
+        detalle: `${body.tipo === 'CONTRACARGO' ? 'contracargo' : 'reembolso'} del cobro ${tx} (registrado por un colaborador)`,
+        hasta: r.pagoVigente.hasta,
+      }).catch(() => null);
+    } else {
+      await this.notifyBillingTeam(
+        'cancelado',
+        esDelPeriodoActual
+          ? `${t.brandName} (registrada por un colaborador)`
+          : `${t.brandName} (cobro ANTERIOR ${tx}; el negocio sigue activo, solo se revirtió el dinero)`,
+        {
+          motivo: body.tipo === 'CONTRACARGO' ? 'contracargo' : 'reembolso',
+          desconectado: !!r.cancelacion?.desconectadoAhora,
+          hasta: null,
+        },
+      ).catch(() => null);
+    }
     return {
       ok: true as const,
       esDelPeriodoActual,
@@ -1091,8 +1113,12 @@ export class BillingService {
     ingresoMarcado: boolean;
     comisiones: ResultadoDeDevolucion | null;
     cancelacion: ResultadoDeCancelacion | null;
-    /** Lo que se decidió al final (falso si un pago sustituto cubre el período). */
+    /** Lo que se decidió al final (falso si un pago sustituto o vigente cubre el período). */
     esDelPeriodoActual: boolean;
+    /** Otro pago que cubre hoy: por él el negocio sigue activo. */
+    pagoVigente: PagoVigente | null;
+    /** A qué fecha volvió `currentPeriodEnd`, si el cobro devuelto la había corrido. */
+    periodoDevueltoA: Date | null;
   }> {
     const ahora = new Date();
     const evento =
@@ -1130,10 +1156,31 @@ export class BillingService {
     //    Hotmart porque paga a mano, y el webhook toma «sin transacción» como
     //    «es el actual»; un aviso tardío de su cobro reembolsado la habría
     //    cancelado con el año pagado.
-    const actual = args.esDelPeriodoActual !== false && !comisiones?.sustituto;
+    //
+    //    Con un PAGO VIGENTE tampoco (la burguesía, 2026-12-12): pagó el mes
+    //    por transferencia y Hotmart le cobró aparte; devolver los cobros de
+    //    Hotmart no le quita el mes que pagó. El ingreso y las comisiones de
+    //    ESTE cobro ya se revirtieron arriba; el pago vigente conserva la suya
+    //    (no es sustituto: no hereda nada, ver `pago-vigente.ts`).
+    const pagoVigente =
+      args.tenantId && !comisiones?.sustituto
+        ? await this.pagoVigente(args.tenantId, { excluirTx: args.tx, hoy: ahora }).catch(() => null)
+        : null;
+    const actual = args.esDelPeriodoActual !== false && !comisiones?.sustituto && !pagoVigente;
     let cancelacion: ResultadoDeCancelacion | null = null;
+    let periodoDevueltoA: Date | null = null;
     if (args.tenantId) {
-      if (actual) {
+      if (pagoVigente) {
+        periodoDevueltoA = await this.devolverPeriodoAlPagoVigente(args.tenantId, {
+          tx: args.tx,
+          gateway: args.gateway,
+          fechaDelCobro: args.fechaDelCobro ?? null,
+          vigente: pagoVigente,
+        }).catch((e) => {
+          this.logger.warn(`Ajustar el período de ${args.tenantId} tras devolver ${args.tx} falló: ${(e as Error).message}`);
+          return null;
+        });
+      } else if (actual) {
         cancelacion = await this.registrarCancelacion(args.tenantId, {
           origen: args.tipo,
           motivo: `tx ${args.tx}${args.nota?.trim() ? ` · ${args.nota.trim()}` : ''}`,
@@ -1167,9 +1214,76 @@ export class BillingService {
         negocioCancelado: !!cancelacion,
         desconectado: cancelacion?.desconectadoAhora ?? false,
         aviso: cancelacion?.aviso ?? null,
+        pagoVigente: pagoVigente
+          ? {
+              fuente: pagoVigente.fuente,
+              tx: pagoVigente.externalTxId,
+              desde: pagoVigente.desde.toISOString(),
+              hasta: pagoVigente.hasta.toISOString(),
+            }
+          : null,
+        periodoDevueltoA: periodoDevueltoA?.toISOString() ?? null,
       },
     });
-    return { ingresoMarcado, comisiones, cancelacion, esDelPeriodoActual: actual };
+    return { ingresoMarcado, comisiones, cancelacion, esDelPeriodoActual: actual, pagoVigente, periodoDevueltoA };
+  }
+
+  /**
+   * El pago del negocio, distinto de `excluirTx`, cuyo ciclo cubre hoy (pago
+   * manual o cobro de pasarela). Ver `pago-vigente.ts`.
+   */
+  async pagoVigente(
+    tenantId: string,
+    opts: { excluirTx?: string | null; hoy?: Date; soloManual?: boolean } = {},
+  ): Promise<PagoVigente | null> {
+    const t = await this.prisma.tenant
+      .findUnique({ where: { id: tenantId }, select: { planPeriodicity: true } })
+      .catch(() => null);
+    return buscarPagoVigente(this.prisma, {
+      tenantId,
+      hoy: opts.hoy ?? new Date(),
+      excluirTx: opts.excluirTx ?? null,
+      periodicidadDelNegocio: (t as any)?.planPeriodicity ?? null,
+      soloManual: opts.soloManual,
+    });
+  }
+
+  /**
+   * Tras devolver un cobro con un pago vigente detrás: si ese cobro era el que
+   * había corrido `currentPeriodEnd` (la burguesía: el cobro de Hotmart del
+   * 5-dic lo llevó al 5-ene), el período vuelve a lo que cubre el pago vigente
+   * (27-dic). Sin esto el negocio tendría 9 días de servicio que nadie pagó y
+   * los recordatorios de renovación saldrían para una fecha falsa.
+   *
+   * No toca un período que el cobro devuelto no fijó (días puestos a mano por
+   * el equipo): `periodoAjustado` lo exige. Solo un negocio ACTIVO.
+   */
+  private async devolverPeriodoAlPagoVigente(
+    tenantId: string,
+    args: { tx: string; gateway: string; fechaDelCobro: Date | null; vigente: PagoVigente },
+  ): Promise<Date | null> {
+    const t: any = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { status: true, currentPeriodEnd: true, planPeriodicity: true },
+    });
+    if (!t || t.status !== 'ACTIVE') return null;
+    const ingreso: any = await this.prisma.incomeRecord
+      .findFirst({
+        where: { gateway: args.gateway as any, externalTxId: args.tx },
+        select: { saleDate: true, planPeriodicity: true },
+      })
+      .catch(() => null);
+    const fecha: Date | null = ingreso?.saleDate ?? args.fechaDelCobro;
+    if (!fecha) return null;
+    const nuevo = periodoAjustado({
+      currentPeriodEnd: t.currentPeriodEnd,
+      finDelCobroDevuelto: cicloDeUnCobro(fecha, ingreso?.planPeriodicity ?? t.planPeriodicity).hasta,
+      vigente: args.vigente,
+    });
+    if (!nuevo) return null;
+    await this.prisma.tenant.update({ where: { id: tenantId }, data: { currentPeriodEnd: nuevo } });
+    invalidateTenantStatusCache(tenantId);
+    return nuevo;
   }
 
   /**

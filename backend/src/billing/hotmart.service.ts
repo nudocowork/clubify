@@ -63,6 +63,8 @@ import { decryptSecret } from '../common/crypto/secret-box';
 import { esPruebaGratisHotmart } from './prueba-gratis-hotmart';
 import { esCambioDePlanHotmart } from './cambio-de-plan-hotmart';
 import { ingresoDelPagoConAbono } from './abono-hotmart';
+import { precioDelCobroConDescuento, usdDelCobro } from './oferta-con-descuento';
+import { vigilarBaseContraContabilidad } from '../referrals/base-contra-contabilidad';
 import {
   CLAVE_OFERTAS_ADICIONALES,
   codigosDeOfertasAdicionales,
@@ -158,7 +160,9 @@ export type HotmartWebhookPayload = {
       original_offer_price?: { value?: number; currency_code?: string; currency_value?: string };
       // Oferta específica del checkout. Varias ofertas pueden compartir el mismo
       // productId (ej. packs de 1/10/20 créditos) → el offer.code distingue cuál.
-      offer?: { code?: string; description?: string };
+      // `name` y `coupon_code` los trae una oferta de descuento («Plan trimestral
+      // 50% off», `lbzv79oc`). Ver oferta-con-descuento.ts.
+      offer?: { code?: string; description?: string; name?: string; coupon_code?: string };
       // Origen del checkout. OJO: el comentario que había aquí decía «confirmado
       // contra payloads reales: la ubicación es data.purchase.tracking», y era
       // falso: 0 de 353 avisos de producción traían `tracking`. En un checkout
@@ -1878,8 +1882,16 @@ export class HotmartService {
         // a este cobro (Drive Pizza: reembolsado y pagado de nuevo a mano), el
         // período sigue pagado. Sin esto, el negocio no se cancelaba pero sí se
         // le marcaba el referido como perdido y le llegaba el correo de cierre.
-        const esDelPeriodoActual = r?.esDelPeriodoActual ?? pedidoComoActual;
-        if (!transactionId) {
+        //
+        // Lo mismo con un PAGO VIGENTE (la burguesía, 2026-12-12: mes pagado
+        // por transferencia y dos cobros de Hotmart reembolsados): el negocio
+        // sigue activo, sin referido perdido y sin avisarle nada al cliente.
+        // Al equipo sí le llega, como informativo.
+        const pagoVigente = transactionId
+          ? (r?.pagoVigente ?? null)
+          : await this.billing.pagoVigente(tenant.id).catch(() => null);
+        const esDelPeriodoActual = !pagoVigente && (r?.esDelPeriodoActual ?? pedidoComoActual);
+        if (!transactionId && !pagoVigente) {
           // Sin transacción no hay qué revertir, pero el negocio sí perdió el
           // servicio: se cancela igual.
           await this.billing
@@ -1887,6 +1899,24 @@ export class HotmartService {
             .catch(() => null);
         }
         const desconectado = !!r?.cancelacion?.desconectadoAhora || tenant.status === 'SUSPENDED';
+        if (pagoVigente) {
+          await this.billing
+            .auditLifecycle('subscription.refund_with_active_payment', tenant.id, {
+              gateway: 'HOTMART',
+              reason: event,
+              tx: transactionId ?? null,
+              pagoVigente: pagoVigente.externalTxId,
+              cubreHasta: pagoVigente.hasta.toISOString(),
+            })
+            .catch(() => null);
+          await this.billing
+            .notifyBillingTeam('sigue_activo', tenant.brandName, {
+              detalle: `${tipo === 'CONTRACARGO' ? 'contracargo' : tipo === 'DISPUTA' ? 'disputa' : 'reembolso'} del cobro ${transactionId ?? '(sin transacción)'} de Hotmart; sus comisiones se revirtieron`,
+              hasta: pagoVigente.hasta,
+            })
+            .catch(() => null);
+          return { ok: true, action: 'refund_with_active_payment' as const };
+        }
         await this.billing
           .auditLifecycle(
             esDelPeriodoActual ? 'subscription.suspended' : 'subscription.refund_of_old_charge',
@@ -1937,6 +1967,33 @@ export class HotmartService {
         // desconecta entonces (Javier, 2026-09-10). Si no le queda ningún día
         // pagado —el último cobro falló o el período venció— desconecta ya
         // (`desconectaAlCancelar`, VALMONT BARBERIA, 15-09-2026).
+        //
+        // Con un PAGO MANUAL vigente la suscripción de Hotmart no es la que
+        // paga: es el mismo caso que `manualPayment` (filtro de arriba), solo
+        // que nadie marcó la casilla. La burguesía (2026-12-12): Clubify canceló
+        // sus suscripciones de Hotmart tras reembolsarlas, con el mes pagado
+        // por transferencia; sin esto quedaba CANCELADA, desconectada (por el
+        // cobro fallido de la 2.ª suscripción) y avisada de un cierre que no
+        // era. Solo el pago MANUAL: un cobro de Hotmart vigente es de esta misma
+        // suscripción, y cancelarla sí es una baja (respeta lo pagado).
+        const manualVigente = await this.billing.pagoVigente(tenant.id, { soloManual: true }).catch(() => null);
+        if (manualVigente) {
+          await this.billing
+            .auditLifecycle('subscription.canceled_with_active_manual_payment', tenant.id, {
+              gateway: 'HOTMART',
+              reason: event,
+              pagoManual: manualVigente.id,
+              cubreHasta: manualVigente.hasta.toISOString(),
+            })
+            .catch(() => null);
+          await this.billing
+            .notifyBillingTeam('sigue_activo', tenant.brandName, {
+              detalle: 'Hotmart avisó la cancelación de la suscripción',
+              hasta: manualVigente.hasta,
+            })
+            .catch(() => null);
+          return { ok: true, action: 'ignorado_pago_manual_vigente' as const };
+        }
         const c = await this.billing.registrarCancelacion(tenant.id, {
           origen: 'CLIENTE_PASARELA',
           motivo: 'Hotmart avisó la cancelación de la suscripción',
@@ -2204,6 +2261,27 @@ export class HotmartService {
           : canonicalUsd > 0
             ? canonicalUsd
             : null;
+    // Oferta de descuento («Clubify Plan Trimestral 50% Off» = 75): el precio de
+    // ESTE cobro es el rebajado, para Contabilidad y para la comisión a la vez.
+    // Antes Contabilidad y comisión contaban el trimestral lleno (150) y la
+    // comisión de TAFMPWK5 salió de 15 en vez de 7,50 (TABÚ, Alaska). No toca el
+    // precio del negocio: la renovación decide la suya con su propio cobro.
+    const cobroConDescuento = esPrueba
+      ? null
+      : precioDelCobroConDescuento({
+          codigoDeOferta,
+          nombreDelPlan: payload.data?.subscription?.plan?.name,
+          nombreDeLaOferta: payload.data?.purchase?.offer?.name,
+          cupon: payload.data?.purchase?.offer?.coupon_code,
+          canonicoUsd: canonicalUsd,
+          usdCobrado: usdDelCobro(payload.data?.purchase),
+        });
+    if (cobroConDescuento) {
+      this.logger.log(
+        `activatePurchase tenant=${tenant.id} tx=${transactionId}: oferta de descuento ${codigoDeOferta ?? '-'} (${cobroConDescuento.porcentaje}% sobre ${cobroConDescuento.precioDelPlanUsd}) → ingreso y comisión sobre ${cobroConDescuento.precioUsd}`,
+      );
+    }
+    const baseDelCobroUsd = cobroConDescuento?.precioUsd ?? null;
 
     // El primer cobro DE VERDAD tras una prueba gratis es la venta nueva, aunque
     // el negocio ya tenga currentPeriodEnd (se lo puso la prueba). Sin esto
@@ -2222,7 +2300,10 @@ export class HotmartService {
       this.logger.log(
         `activatePurchase tenant=${tenant.id} tx=${transactionId}: prueba gratis (precio 0) — sin ingreso ni comisión`,
       );
-    } else void this.incomeRecord.record({
+    } else {
+      // Con `await` (antes era `void`): la comisión de abajo compara su base
+      // contra esta fila. `record` no lanza, así que esperarla no frena el cobro.
+      await this.incomeRecord.record({
       gateway: 'HOTMART',
       externalTxId: transactionId ?? tenant.hotmartTransactionId,
       tenantId: tenant.id,
@@ -2239,10 +2320,13 @@ export class HotmartService {
         ingresoDelPagoConAbono(
           codigoDeOferta,
           (payload.data?.purchase as { recurrence_number?: unknown } | undefined)?.recurrence_number,
-        ) ?? incomeGrossUsd,
+        ) ??
+        baseDelCobroUsd ??
+        incomeGrossUsd,
       isFirstPayment: !tenant.currentPeriodEnd || primerCobroTrasPrueba,
       saleDate: lastChargeAt ?? new Date(),
-    });
+      });
+    }
     // PRUEBA GRATIS = TRIAL, no cliente que paga (auditoría 2026-12-02).
     // Antes la compra de $0 marcaba el negocio ACTIVE, con fecha de cobro y
     // período, y le BORRABA la prueba: FLAME BURGER, Licorera 27° y Clínica del
@@ -2402,6 +2486,8 @@ export class HotmartService {
         tenantId: tenant.id,
         montoCanonicoUsd: canonicalUsd,
         transaccionId: transactionId ?? null,
+        // La misma cifra que acaba de ir a Contabilidad (oferta de descuento).
+        baseDelCobroUsd,
       });
     }
 
@@ -3180,9 +3266,17 @@ export class HotmartService {
     tenantId: string;
     montoCanonicoUsd?: number | null;
     transaccionId?: string | null;
+    /**
+     * Precio del plan para ESTE cobro cuando no es el del negocio: hoy, una
+     * oferta de descuento (`precioDelCobroConDescuento`). Es la misma cifra que
+     * va a Contabilidad. Sin él, manda el precio del negocio o el canónico.
+     */
+    baseDelCobroUsd?: number | null;
   }) {
     const { tenantId, transaccionId } = opts;
     const montoCanonicoUsd = opts.montoCanonicoUsd ?? null;
+    const baseDelCobroUsd =
+      opts.baseDelCobroUsd != null && Number(opts.baseDelCobroUsd) > 0 ? Number(opts.baseDelCobroUsd) : null;
     // Generar la comisión recurrente del referido. Idempotente por
     // tx/período: si ya creamos una comisión para esta misma transacción
     // o en los últimos 25 días, skipea.
@@ -3240,6 +3334,7 @@ export class HotmartService {
             // cuenta. Cuando la pasarela no manda monto (Stripe/Cross) va 0.
             paymentAmountUsd: montoCanonicoUsd ?? 0,
             hotmartTransactionId: transaccionId ?? null,
+            baseUsd: baseDelCobroUsd,
           });
         }
       } else {
@@ -3249,6 +3344,7 @@ export class HotmartService {
           tenantId: tenantId,
           paidAmount: null,
           transactionId: transaccionId ?? undefined,
+          baseDelCobroUsd,
         });
       }
     } catch (e) {
@@ -3262,6 +3358,8 @@ export class HotmartService {
     tenantId: string;
     paidAmount: number | null;
     transactionId?: string;
+    /** Ver `generarComisionesDeCobro`: precio del plan de ESTE cobro. */
+    baseDelCobroUsd?: number | null;
   }) {
     // Resolver precio original del plan + monto efectivamente pagado.
     // Hotmart envía el monto cobrado en `purchase.price.value` (ya con
@@ -3298,11 +3396,25 @@ export class HotmartService {
       Number(tenant.subscriptionPriceUsd) > 0
         ? Number(tenant.subscriptionPriceUsd)
         : null;
-    const commissionBase = manualOverride ?? canonicalBase;
+    // Una oferta de descuento manda sobre el precio del negocio: es lo que
+    // valió ESTE cobro y lo que Contabilidad apuntó (TABÚ, Alaska: 75, no 150).
+    const commissionBase =
+      (opts.baseDelCobroUsd != null && opts.baseDelCobroUsd > 0 ? opts.baseDelCobroUsd : null) ??
+      manualOverride ??
+      canonicalBase;
     if (!commissionBase || commissionBase <= 0) {
       this.logger.warn(`Skip comisión: sin base canónica para tenant=${opts.tenantId}`);
       return;
     }
+    // Defensa: si Contabilidad ya tiene ESTE cobro con otra cifra, que quede
+    // dicho ahora y no días después en la revisión diaria. Solo avisa. Una
+    // marca de monto fijo no comisiona sobre ninguna base: no aplica.
+    if (!fixedOnceBrand) await vigilarBaseContraContabilidad(this.prisma, this.logger, {
+      tenantId: opts.tenantId,
+      transaccionId: opts.transactionId ?? null,
+      baseUsd: commissionBase,
+      origen: 'hotmart.generateReferralCommission',
+    });
     // P3 2026-07-02: la comisión se desbloquea 15 días DESPUÉS del pago real en
     // Hotmart (Tenant.lastChargeAt, seteado por activatePurchase antes de esto).
     // GUARD B6/R4: holdReleaseFrom clampa si lastChargeAt está viejo.

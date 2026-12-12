@@ -82,6 +82,16 @@ export function esPrimerPagoConAbono(baseComision: number, ingresoUsd: number): 
 }
 
 /**
+ * ¿La comisión nació sobre otra cifra que la de Contabilidad para ese cobro?
+ * Es el chequeo «Inconsistencia de monto» de la revisión diaria, y el mismo que
+ * hace la comisión al nacer (`vigilarBaseContraContabilidad`): una sola regla
+ * para que los dos digan lo mismo.
+ */
+export function montoDistintoDeContabilidad(baseComision: number, ingresoUsd: number): boolean {
+  return Math.abs(baseComision - ingresoUsd) > 1 && !esPrimerPagoConAbono(baseComision, ingresoUsd);
+}
+
+/**
  * ¿Ese cobro debería tener comisión de quien vendió?
  *
  * - `OTRO` es lo que no es un plan: servicios adicionales (Paquete de Alianzas),
@@ -205,11 +215,7 @@ export async function revisarConsistencia(
       continue;
     }
     const base = c.baseAmountUsd != null ? Number(c.baseAmountUsd) : null;
-    if (
-      base != null &&
-      Math.abs(base - Number(ingreso.grossUsd)) > 1 &&
-      !esPrimerPagoConAbono(base, Number(ingreso.grossUsd))
-    ) {
+    if (base != null && montoDistintoDeContabilidad(base, Number(ingreso.grossUsd))) {
       out.push({ tipo: 'MONTO_DISTINTO', quien, detalle: `comisión sobre $${base}, ingreso de $${Number(ingreso.grossUsd)}` });
     }
   }

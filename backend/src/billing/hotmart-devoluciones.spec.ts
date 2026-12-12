@@ -24,6 +24,7 @@ function montar() {
   const billing: any = {
     aplicarDevolucion: vi.fn(async () => ({ ingresoMarcado: true, comisiones: null, cancelacion: { desconectadoAhora: true } })),
     registrarCancelacion: vi.fn(async () => ({ desconectadoAhora: false, origen: 'CLIENTE_PASARELA', aviso: { resultado: 'no_aplica' } })),
+    pagoVigente: vi.fn(async () => null),
     auditLifecycle: vi.fn(async () => null),
     notifyBillingTeam: vi.fn(async () => null),
   };

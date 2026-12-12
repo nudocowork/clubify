@@ -52,6 +52,7 @@ import type { AjusteDeRegla, VentaParaRegla } from './reglas-de-comision';
 import { brandBaseUrl, BRAND_DOMAIN_SELECT } from '../email/brand-email-creds.util';
 import { PREFIJO as PREFIJO_EQUIPO } from './comision-de-equipo.service';
 import { PREFIJO_SOCIO } from './comision-del-socio.service';
+import { vigilarBaseContraContabilidad } from './base-contra-contabilidad';
 
 const codeGen = customAlphabet('ABCDEFGHJKMNPQRSTUVWXYZ23456789', 8);
 
@@ -5186,19 +5187,38 @@ export class ReferralsService {
      * cual, como siempre (el webhook la acaba de escribir).
      */
     businessDate?: Date | null;
+    /**
+     * Precio del plan de ESTE cobro cuando no es el del negocio (oferta de
+     * descuento, `precioDelCobroConDescuento`): la misma cifra que va a
+     * Contabilidad. Sin él, manda el precio del negocio o el canónico.
+     */
+    baseUsd?: number | null;
   }): Promise<{ generated: number; skipped: number }> {
     // 2026-07-31: la base de comisión es SIEMPRE el override manual del tenant
     // (subscriptionPriceUsd, si está seteado >0) o el canónico del plan por
     // periodicidad — NUNCA el monto crudo pagado (args.paymentAmountUsd se
     // ignora para la base; se mantiene en la firma por compatibilidad).
+    // 2026-12-12: salvo que el cobro traiga su propio precio (oferta de
+    // descuento: TABÚ y Alaska pagaron 75 y la comisión nació sobre 150).
     const tBase = await this.prisma.tenant.findUnique({
       where: { id: args.tenantId },
       select: { subscriptionPriceUsd: true, planPeriodicity: true, lastChargeAt: true },
     });
-    const base = await this.recalc.getCommissionBase(
-      tBase?.subscriptionPriceUsd ?? null,
-      tBase?.planPeriodicity ?? null,
-    );
+    const base =
+      args.baseUsd != null && Number(args.baseUsd) > 0
+        ? Number(args.baseUsd)
+        : await this.recalc.getCommissionBase(
+            tBase?.subscriptionPriceUsd ?? null,
+            tBase?.planPeriodicity ?? null,
+          );
+    // Defensa: Contabilidad ya tiene este cobro con otra cifra → que se diga
+    // ahora, no en la revisión diaria. Solo avisa.
+    await vigilarBaseContraContabilidad(this.prisma, this.logger, {
+      tenantId: args.tenantId,
+      transaccionId: args.hotmartTransactionId ?? null,
+      baseUsd: base,
+      origen: 'referrals.generateCommissionsForPayment',
+    });
     // La venta que leen las reglas de colaborador: ESTE cobro (su fecha, si es
     // nueva o renovación, su periodicidad). Misma fecha que se congela abajo.
     const venta = await this.ventaParaReglas(

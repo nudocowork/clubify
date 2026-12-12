@@ -8,6 +8,28 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-12 (247) — Comisión sobre ofertas con descuento + pago vigente evita suspensión por reembolso (SIN DESPLEGAR)
+
+Dos arreglos de raíz que pidió Sara («esto no puede volver a pasar» y «si hay un pago manual vigente, el negocio sigue activo»). Hechos por subagentes y revisados. Suite `src/billing src/referrals src/finance`: 77 archivos, 893 tests en verde.
+
+**1. Oferta con descuento (`lbzv79oc`, «Plan Trimestral 50% Off»).** No había ninguna regla de descuento en el código: el 75 de Contabilidad de Alaska y TABÚ salió de un arreglo a mano (212), y la comisión nacía sobre 150.
+- Nuevo `billing/oferta-con-descuento.ts` (`precioDelCobroConDescuento`): mira primero un registro por código de oferta y, si no está, el «N% off» del nombre del plan, de la oferta o del cupón, aplicado al canónico. Excluye abonos.
+  - El USD cobrado (`original_offer_price`) solo se usa para saber si el descuento se aplicó en ESTE cobro. Así una renovación a precio lleno vuelve a 150. Nunca usa la moneda local.
+- La misma cifra alimenta el ingreso de `activatePurchase`, la comisión (`generateReferralCommission`, el vendedor vía `baseUsd`, la base del socio) y el conciliador (`importeDeHotmart`).
+- Defensa nueva `referrals/base-contra-contabilidad.ts`: si la base de una comisión difiere del ingreso PAGADO del mismo tx, deja `logger.warn` y un AuditLog `COMMISSION_BASE_MISMATCH`. Solo avisa. La comparación se comparte con la revisión diaria (`montoDistintoDeContabilidad`).
+- Spec `oferta-con-descuento.spec.ts`: 19 casos. 4 fallan con el código anterior.
+
+**2. Reembolso o cancelación con un pago vigente.** Nuevo `billing/pago-vigente.ts`. Cuenta como vigente un ManualPayment cuyo ciclo cubre hoy (con su ingreso MANUAL PAGADO) u otro ingreso de pasarela PAGADO cuyo ciclo cubre hoy.
+- `aplicarDevolucion`: si no hay sustituto pero sí un pago vigente, no se llama `registrarCancelacion`. El ingreso igual queda REEMBOLSADO y las comisiones de ese cobro se anulan.
+  - `currentPeriodEnd` vuelve a lo que cubre el pago vigente solo si el cobro devuelto fue el que lo había corrido (margen de 3 días).
+- Hotmart, rama de reembolso, contracargo y disputa: sin churn y sin `email_refunded`. Aviso al equipo nuevo `sigue_activo` («…pago vigente hasta…: el negocio SIGUE ACTIVO y no se le avisó nada al cliente»).
+- `SUBSCRIPTION_CANCELLATION` con un pago MANUAL vigente: se trata como `manualPayment=true`.
+- `registrarCancelacion('segun_lo_pagado')` no desconecta si hay un pago vigente.
+- Spec `devolucion-con-pago-vigente.spec.ts` (12 tests) con el caso real de La burguesía de punta a punta, en los dos órdenes de reembolso. 5 fallan con el código anterior.
+- Pendiente recomendado: `PURCHASE_DELAYED` con un pago manual vigente sigue sumando `failedPaymentCount` y mandando «tu pago falló». Así nació el `failed=1` de la burguesía por la 64HC3UIM.
+
+**Desplegar el backend.** Con esto, el orden de los reembolsos de La burguesía deja de importar. Igual ya tiene `manualPayment=true` (246, aplicado y verificado).
+
 ## 2026-12-12 (246) — TABÚ: ajuste de −7,50 a TAFMPWK5 y La burguesía «paga por fuera» (SCRIPTS LISTOS, SIN APLICAR)
 
 Sara aprobó:
