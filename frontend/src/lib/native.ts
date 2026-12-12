@@ -50,12 +50,13 @@ export function isNativeApp(): boolean {
 }
 
 /**
- * True cuando hay que OCULTAR compras, checkouts y enlaces a pagar.
- * Hoy solo aplica a iOS — Google sí permite pagos externos para herramientas
- * de negocio, y Clubify cobra a negocios (B2B), no contenido de consumo.
+ * True cuando hay que OCULTAR compras, checkouts y enlaces a pagar: en las
+ * dos apps. Apple exige su compra in-app (3.1.1) y Google su Play Billing,
+ * que nombra expresamente el "software de productividad para empresas". Aquí
+ * antes ponía que Google permitía pagos externos a herramientas B2B; no es así.
  */
 export function hidesPurchases(): boolean {
-  return nativePlatform() === 'ios';
+  return nativePlatform() !== null;
 }
 
 /**
@@ -72,11 +73,11 @@ export function useNativePlatform(): NativePlatform | null {
 }
 
 /**
- * Hook para esconder compras en iOS. Empieza en false, así que el primer
- * paint muestra la UI normal y en la app desaparece al montar. Si algún día
+ * Hook para esconder compras en las apps (iOS y Android). Empieza en false,
+ * así que el primer paint muestra la UI normal y en la app desaparece al montar. Si algún día
  * hace falta que NO parpadee, la vía es el marcador de UA leído en el
  * servidor, no adivinar en el render.
  */
 export function useHidesPurchases(): boolean {
-  return useNativePlatform() === 'ios';
+  return useNativePlatform() !== null;
 }

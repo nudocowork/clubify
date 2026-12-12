@@ -57,7 +57,11 @@ export default async function PrivacyPage() {
           </li>
           <li>
             <b>Pedir la eliminación</b> de tu cuenta y de los datos asociados
-            escribiéndonos al correo de contacto de esta página.
+            escribiéndonos al correo de contacto de esta página.{' '}
+            <a href="/legal/eliminar-cuenta" className="text-brand">
+              Cómo pedirlo
+            </a>
+            .
           </li>
           <li>
             <b>Quejarte</b> ante la autoridad de protección de datos de tu

@@ -73,7 +73,7 @@ fidelizacion,sellos,wallet,pedidos,restaurante,cafeteria,negocio,clientes,QR,pun
 |---|---|
 | Soporte | https://soyclubify.com |
 | Marketing | https://soyclubify.com |
-| Privacidad | https://soyclubify.com/legal |
+| Privacidad | https://soyclubify.com/legal/privacy |
 
 ---
 
