@@ -41,6 +41,12 @@ function matches(row: Row, where: Row): boolean {
         if (v === null || v === undefined) return false;
         if (new Date(v).getTime() <= new Date(cond.gt).getTime()) return false;
       }
+      // `dayWindowWhere` marca lo habilitado a mano con `gte` (fin de hoy).
+      // Sin esta rama el matcher la daría por cumplida siempre.
+      if ('gte' in cond) {
+        if (v === null || v === undefined) return false;
+        if (new Date(v).getTime() < new Date(cond.gte).getTime()) return false;
+      }
     } else if (v !== cond) return false;
   }
   return true;

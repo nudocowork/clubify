@@ -194,10 +194,12 @@ export class CutoffService {
    *     el 15 entero el panel decía "sin corte abierto" — parecía que no pasaba
    *     nada justo el día que importa.)
    *  2. **Seguir absorbiendo hasta que el día cierre.** El desbloqueo del hold
-   *     (`promotePendingToApproved`) corre a las 22:00 de Bogotá, así que hay
-   *     comisiones que se habilitan DURANTE el día del corte. El top-up horario
-   *     las mete en el corte que les corresponde. Lo que se desbloquea el 16 ya
-   *     no entra: cada corte solo absorbe lo de SU ventana (ver `dayWindowWhere`).
+   *     (`promotePendingToApproved`) suelta a las 9:00 de Bogotá todo lo que
+   *     vence en el día (ver `limiteDeDesbloqueo`), y en ese mismo tick el
+   *     top-up lo mete en el corte que le corresponde. Lo que se habilite a
+   *     mano más tarde lo recogen los ticks siguientes. Lo que se desbloquea el
+   *     16 ya no entra: cada corte solo absorbe lo de SU ventana (ver
+   *     `dayWindowWhere`).
    *
    * Se pregunta "¿hoy es día de corte?" en vez de expresarlo en sintaxis cron:
    * "último día del mes" no se puede escribir sin hardcodear 28/29/30/31.
@@ -207,12 +209,16 @@ export class CutoffService {
     const today = bogotaYmd();
     const isMidnightTick = bogotaHour() === 0;
     try {
-      if (isMidnightTick) {
-        // Desbloqueo del hold: se llama UNA vez al día para no alterar la
-        // cadencia existente del cron de las 3AM UTC (idempotente, pero no
-        // queremos adelantar plata respecto de cómo venía funcionando).
-        await this.referrals.promotePendingToApproved();
+      // Desbloqueo del hold en CADA tick, antes del top-up. Es seguro porque
+      // la regla vive en `limiteDeDesbloqueo`, no en la hora del disparo:
+      // antes de las 9:00 de Bogotá no suelta nada del día, y desde las 9
+      // suelta todo lo que vence hoy. Así el tick de las 9 deja el corte
+      // completo para la contadora desde la mañana (corte del 15-dic: cuatro
+      // comisiones de 8:40–12:20 entraban recién a las 22-23 h), y si ese tick
+      // se cae por un reinicio, el de las 10 lo repone.
+      await this.referrals.promotePendingToApproved();
 
+      if (isMidnightTick) {
         // Catch-up: cortes de los últimos 45 días que nunca se generaron
         // (deploy caído, DB en mantenimiento). Los que ya existen se saltan.
         const from = addDaysYmd(today, -CATCHUP_LOOKBACK_DAYS);
@@ -2015,9 +2021,17 @@ export class CutoffService {
    * del 15, corra el job cuando corra.
    *
    * Las habilitadas A MANO son la excepción: `status=APPROVED` con un
-   * `availableAt` todavía en el futuro solo puede venir de "Habilitar" del super
-   * admin (el cron promueve únicamente cuando `availableAt <= ahora`). El punto
-   * de habilitar a mano es poder pagarla ya, así que entra al corte VIGENTE.
+   * `availableAt` posterior al FIN DE HOY (Bogotá) solo puede venir de
+   * "Habilitar" del super admin. El punto de habilitar a mano es poder pagarla
+   * ya, así que entra al corte VIGENTE.
+   *
+   * 2026-12-12: antes la marca era `availableAt > ahora`, porque el cron solo
+   * soltaba lo ya vencido. Desde que a las 9:00 se suelta todo lo que vence en
+   * el día, una comisión que vence hoy a las 14:00 queda aprobada con fecha
+   * «futura» unas horas sin haberla tocado nadie. Con `> ahora`, generar a mano
+   * el corte de AYER esa mañana (`generateCutoffManual`) se la habría llevado a
+   * un corte que no es el suyo. El fin de hoy es el tope exacto del desbloqueo
+   * automático (`limiteDeDesbloqueo`), así que lo que lo pasa es manual seguro.
    *
    * FIX 2026-08-31: esa excepción no tenía tope, y `topUpOpenBatches` recorre
    * los cortes abiertos del más viejo al más nuevo. Así que lo habilitado a
@@ -2058,7 +2072,11 @@ export class CutoffService {
         },
         // Habilitada a mano (desbloqueo adelantado por el super admin).
         ...(esCorteVigente
-          ? [{ availableAt: { gt: new Date() } } as Prisma.CommissionWhereInput]
+          ? [
+              {
+                availableAt: { gte: bogotaDayEndUtc(bogotaYmd()) },
+              } as Prisma.CommissionWhereInput,
+            ]
           : []),
       ],
     };

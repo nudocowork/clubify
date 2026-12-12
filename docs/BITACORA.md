@@ -8,6 +8,25 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-12 (245) — Comisiones: el desbloqueo pasa a las 9:00 de Bogotá (SIN DESPLEGAR) + plan seguro para La burguesía
+
+**Desbloqueo a las 9 am (pedido de Sara).** Antes, `promotePendingToApproved` soltaba solo `availableAt <= ahora` a medianoche y a las 22:00. En el corte del 15-dic, 4 comisiones con `availableAt` el 15 entre 8:40 y 12:20 (58,50 USD) entraban al corte hacia las 22-23 h, y de día el corte se veía corto.
+- `cutoff-calendar.limiteDeDesbloqueo(now)`: desde las 9:00 de Bogotá el tope es el fin de HOY; antes de las 9, el inicio de hoy. Ningún disparo madrugador adelanta plata del día.
+- `runCutoffTick` promueve en cada tick antes del top-up: el de las 9 deja el corte completo, y si se cae lo repone el de las 10. El cron de las 3 AM UTC queda de respaldo con el mismo tope.
+- `payouts()` ya no tiene su copia vieja de la regla: llama a `promotePendingToApproved`.
+- `dayWindowWhere`: «habilitada a mano» pasa de `availableAt > ahora` a `>= fin de hoy`, para que lo soltado a las 9 con vencimiento a la tarde no se vaya a un corte ajeno al generar a mano el de ayer.
+- Spec `desbloqueo-9am.spec.ts`: 8 casos. Falla 4/8 con el código anterior. vitest `src/referrals`: 289 en verde. tsc y eslint limpios. Hecho por un subagente y revisado.
+- **Desplegar el backend ANTES del 15-dic a las 9:00 de Bogotá.** Si no, el corte del 15 vuelve a completarse de noche.
+
+**La burguesía (decisión de Sara):** reembolsar en Hotmart los dos cobros del 5-dic, cancelar las suscripciones y dejar solo la comisión del pago manual. Revisado el código del reembolso (`hotmart.service.ts:1839`, `billing.aplicarDevolucion`, `revertir-devolucion.ts`):
+- **Riesgo 1:** cancelar `L5OJ250G` con `failedPaymentCount=1` (lo puso el DELAYED de `64HC3UIM` el 12-dic) SUSPENDE el negocio en el acto, aunque pague por transferencia. Antes hay que poner `manualPayment=true`.
+- **Riesgo 2:** el orden de los reembolsos. `hotmartTransactionId` = HP1459528689. Hay que reembolsar primero HP1459528689 y, ya REEMBOLSADO en Contabilidad, HP4277799058. Al revés, el segundo reembolso es «el cobro actual sin sustituto» y suspende (SMS, correo, referido CHURNED).
+- Script `scripts/burguesia-comisiones-2026-12.cjs` (SIN APLICAR, modo mirar verificado en prod):
+  - `bec8b844` pasa a 3,40 sobre 68, enlazada al pago manual `b40065cb`;
+  - `d13b81af` pasa a REJECTED.
+- Sara avisada por SMS del orden seguro (`5dYCn731geJHmmXsTn61`, read). Se le confirmó TABÚ (HP1803643937, Felipe Palacio, 10-nov, `lbzv79oc`, unos 75 USD): queda por decidir el descuento de 7,50 a TAFMPWK5.
+- `currentPeriodEnd` quedó en 2027-01-05 por los cobros reembolsables. El pago manual cubre hasta el 2026-12-27. Lo decide Sara.
+
 ## 2026-12-12 — soyclubify.com no recibe correo: los contactos visibles pasan a soyclubify@gmail.com
 
 El dominio **no tiene registros MX**: ninguna dirección `@soyclubify.com` existe

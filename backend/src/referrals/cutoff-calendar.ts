@@ -128,6 +128,36 @@ export function bogotaDayEndUtc(ymd: string): Date {
 }
 
 /**
+ * Hora de Bogotá a la que se habilitan las comisiones que cumplen su retención.
+ *
+ * Decisión de Sara (contadora), 2026-12-12: «deberían habilitarse en la mañana,
+ * a las 9 am, todos los días, sin importar si es 15 o no». Antes el desbloqueo
+ * corría a las 22:00 de Bogotá y solo soltaba lo que tenía `availableAt <=
+ * ahora`: en el corte del 15-dic, cuatro comisiones con `availableAt` el 15
+ * entre las 8:40 y las 12:20 entraban al corte recién de noche, y de día la
+ * contadora veía el corte corto y podía pagar de menos.
+ */
+export const HORA_DE_DESBLOQUEO_BOGOTA = 9;
+
+/**
+ * Tope EXCLUSIVO de `availableAt` para promover PENDING → APPROVED en el
+ * instante `now`. Desde las 9:00 de Bogotá se suelta TODO lo que vence en el
+ * día calendario de hoy (aunque venza a las 14:00); antes de las 9 solo lo
+ * que venció hasta ayer — ya soltado ayer a las 9 —, así que ningún disparo
+ * madrugador (el de medianoche, el de las 3 AM UTC del día siguiente, abrir
+ * el panel a las 7) adelanta plata del día antes de la hora acordada.
+ *
+ * Nunca pasa del fin del día de hoy: un `APPROVED` con `availableAt` posterior
+ * sigue significando «habilitada a mano» (ver `dayWindowWhere`).
+ */
+export function limiteDeDesbloqueo(now: Date = new Date()): Date {
+  const hoy = bogotaYmd(now);
+  return bogotaHour(now) >= HORA_DE_DESBLOQUEO_BOGOTA
+    ? bogotaDayEndUtc(hoy)
+    : bogotaDayStartUtc(hoy);
+}
+
+/**
  * Mediodía de Bogotá (17:00 UTC). Las fechas "de calendario" de un lote se
  * guardan acá para que su día nunca se corra al leerlas en otra zona.
  * (Mismo criterio que `batchYmdToDate` del brief PASO 3.)

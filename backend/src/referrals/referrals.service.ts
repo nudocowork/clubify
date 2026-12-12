@@ -16,7 +16,7 @@ import { AuditService } from '../audit/audit.service';
 import { monthKey } from '../common/period-key';
 import { COMMISSION_DEFAULTS } from '../common/commission-defaults';
 import { recalcBatchTotal } from './payout-batch.util';
-import { bogotaYmd, daysBetweenYmd } from './cutoff-calendar';
+import { bogotaYmd, daysBetweenYmd, limiteDeDesbloqueo } from './cutoff-calendar';
 import {
   DIAS_DE_HOLD,
   dentroDelRango,
@@ -495,19 +495,32 @@ export class ReferralsService {
    * `/admin/payouts/ready-to-pay` nunca tenía a nadie.
    *
    * Fix audit 2026-06-07.
+   *
+   * 2026-12-12: ya no suelta «lo vencido hasta este instante» sino lo que
+   * vence en el DÍA de hoy (Bogotá), y solo desde las 9:00 — ver
+   * `limiteDeDesbloqueo` y el caso del corte del 15-dic. El disparo que de
+   * verdad cuenta es el tick horario de `CutoffService.runCutoffTick`, que
+   * además mete lo soltado en su corte en la misma pasada. Este cron (3 AM UTC
+   * = 22:00 Bogotá) queda de respaldo: a esa hora el tope es el mismo que a
+   * las 9, así que no suelta nada distinto. Las RETAINED, REJECTED, ADJUSTMENT
+   * y las habilitadas a mano no se tocan: solo se mira `status = PENDING`.
    */
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async promotePendingToApproved() {
-    const now = new Date();
-    const cutoff = new Date(now.getTime() - COMMISSION_HOLD_DAYS * 86400000);
+    // Sin parámetro `now` a propósito: el paquete `cron` llama al método del
+    // @Cron pasándole su `onComplete` como primer argumento.
+    const limite = limiteDeDesbloqueo(new Date());
     const res = await this.prisma.commission.updateMany({
       where: {
         status: 'PENDING',
         // P3 2026-07-02: desbloquea por availableAt (= pago Hotmart + 15d).
         // Fallback legacy (availableAt null): createdAt + 15d.
         OR: [
-          { availableAt: { lte: now } },
-          { availableAt: null, createdAt: { lte: cutoff } },
+          { availableAt: { lt: limite } },
+          {
+            availableAt: null,
+            createdAt: { lt: new Date(limite.getTime() - COMMISSION_HOLD_DAYS * 86400000) },
+          },
         ],
       },
       data: { status: 'APPROVED' as CommissionStatus },
@@ -2598,21 +2611,12 @@ export class ReferralsService {
     if (user.role !== 'SUPER_ADMIN') throw new ForbiddenException();
 
     const HOLD_DAYS = COMMISSION_HOLD_DAYS;
-    const now = new Date();
-    const cutoff = new Date(now.getTime() - HOLD_DAYS * 86400000);
 
-    // Auto-promover PENDING → APPROVED cuando cumplió el hold. P3 2026-07-02:
-    // por availableAt (pago Hotmart + 15d); fallback legacy a createdAt + 15d.
-    await this.prisma.commission.updateMany({
-      where: {
-        status: 'PENDING',
-        OR: [
-          { availableAt: { lte: now } },
-          { availableAt: null, createdAt: { lte: cutoff } },
-        ],
-      },
-      data: { status: 'APPROVED' },
-    });
+    // Auto-promover PENDING → APPROVED cuando cumplió el hold. Con la MISMA
+    // regla que el cron (9:00 de Bogotá, día calendario): antes este atajo
+    // soltaba lo vencido «hasta este instante», y abrir el panel a las 7 am
+    // del 15 adelantaba plata del día antes de la hora acordada (2026-12-12).
+    await this.promotePendingToApproved();
 
     // Aislamiento por marca: comisiones de los negocios de la marca activa.
     const commWhere = user.whiteLabelId
