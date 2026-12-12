@@ -17,6 +17,21 @@ de Play iba a llevar `hola@` como contacto. Por decisión del dueño, todo pasa 
 `soyclubify@gmail.com` hasta que el dominio tenga correo. Las marcas blancas
 no cambian (usan su propio `contactEmail`). `noreply@` se queda: es remitente.
 
+## 2026-12-12 (244) — Auditoría del corte del 15-dic (ventas 16–30 nov): Alaska corregida, Sara avisada
+
+Pedido en el chat: corregir Alaska antes del corte y auditar todas las comisiones que se pagan el 15-dic (ventas y renovaciones del 16 al 30 de noviembre), avisando a Sara de cada avance. La burguesía y el descuento de TABÚ quedan para la tarde.
+
+- **APLICADO:** `scripts/corregir-comision-alaska-2026-12.cjs --aplicar`. Comisión de TAFMPWK5 por `HP0694628738` (Alaska): 15 → **7,50**, `baseAmountUsd` 150 → 75 (para que un recálculo no la devuelva a 15). Nota en la comisión y `AuditLog` `COMMISSION_AMOUNT_CORRECTED`. No se tocó el precio del negocio.
+  - Ojo: la regla del 2026-07-17 decía «si Hotmart crea un cupón, la comisión va sobre el plan». `lbzv79oc` («Trimestral 50% Off») no es un cupón suelto sino la oferta que compró; la orden de hoy fue corregir sobre 75.
+- **Hotmart vs Contabilidad (16–30 nov):** todas las compras aprobadas por webhook están en Contabilidad. 18 ingresos, **1.994,84 USD** (igual a la base del 2 % de equipo de Sara, ya pagado el 5-dic).
+- **Sin comisión, y está bien:** Altieri (Paquete de Alianzas, servicio adicional) y El Tiros (`VENTA_DIRECTA`). PRIMOR sí tiene la suya (Eudes 30), pero sin el tx enlazado.
+- **Revisadas y correctas:** Konys y MOTILART con dos cobros en noviembre (el segundo es el mes siguiente adelantado); Donde Jeank: upgrade a semestral, 10 % de 250; Café 1550: trimestral legacy de 135; Quántico: Nicolás 5 % + Gabriel 5 %; MOMENTO: Rojas 20 % + Javier Montiel 5 %.
+- **Corte proyectado:** 19 comisiones, **233,50 USD** (TAFMPWK5 143,50; JTK24H9Z 30; 5KUW7Z2B 30; 2UVNEPTM 7,50; 38454GNM 7,50; N3CKQGBD 12,50; XYAQE6XH 2,50; TeamClosers 2,50 − 2,50 del ajuste de Protein Station, que deja 5 USD para el corte siguiente). A eso se suma el 2 % de equipo de Sara del 1 al 15 de dic.
+- **Hora del corte:** Konys, Café 1550, Habemus y Donde Jeank (58,50) tienen `availableAt` el 15 entre 8:40 am y 12:20 pm de Bogotá. El cron de desbloqueo de las 22:00 las promueve y el top-up horario las mete al corte esa misma noche. De día el corte muestra unos 175. Se le dijo a Sara.
+- **`CORTE-2026-11-30` sigue OPEN** aunque se pagó el 5-dic: falta cerrarlo.
+- **Pendiente (tarde):** la burguesía. La comisión `bec8b844` (27-nov, 2,50) apunta al tx de octubre `HP2847213770`, que ya tiene su comisión pagada; debería ir al pago manual de 68 `b40065cb`. También el descuento de 7,50 a TAFMPWK5 por TABÚ.
+- SMS a Sara `v3dnnZvAV4STsCaGvyBe`: `read`. El historial de ventas de noviembre que se mencionó en el chat no llegó adjunto.
+
 ## 2026-12-12 — Apps: auditoría de tiendas, compras ocultas en Android y página para eliminar la cuenta
 
 **Estado real (revisado el 12-dic en las consolas):**
