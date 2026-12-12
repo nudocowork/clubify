@@ -213,7 +213,7 @@ function HelpPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
               <Icon name="send" size={12} /> {t('whatsappSupport')}
             </a>
             <a
-              href="mailto:jhonarias888@gmail.com"
+              href="mailto:soyclubify@gmail.com"
               className="flex-1 inline-flex items-center justify-center gap-1.5 bg-bg2 text-ink font-semibold px-3 py-2 rounded-pill text-xs hover:bg-line"
             >
               ✉ Email

@@ -8,13 +8,13 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
-## 2026-12-12 — soyclubify.com no recibe correo: los contactos visibles pasan a jhonarias888@gmail.com
+## 2026-12-12 — soyclubify.com no recibe correo: los contactos visibles pasan a soyclubify@gmail.com
 
 El dominio **no tiene registros MX**: ninguna dirección `@soyclubify.com` existe
 (`hola@`, `privacidad@`, `ventas@`). Se mostraban en la política de privacidad,
 en `/legal/eliminar-cuenta`, en el panel de ayuda y en Facturación, y la ficha
 de Play iba a llevar `hola@` como contacto. Por decisión del dueño, todo pasa a
-`jhonarias888@gmail.com` hasta que el dominio tenga correo. Las marcas blancas
+`soyclubify@gmail.com` hasta que el dominio tenga correo. Las marcas blancas
 no cambian (usan su propio `contactEmail`). `noreply@` se queda: es remitente.
 
 ## 2026-12-12 — Apps: auditoría de tiendas, compras ocultas en Android y página para eliminar la cuenta
