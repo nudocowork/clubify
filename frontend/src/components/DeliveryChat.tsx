@@ -28,6 +28,7 @@ export function DeliveryChat({
   primary = '#0ea5e9',
   pollMs = 12000,
   heightPx = 320,
+  esMio,
 }: {
   load: () => Promise<ChatMessage[]>;
   send: (body: string) => Promise<ChatMessage[] | void>;
@@ -35,6 +36,10 @@ export function DeliveryChat({
   primary?: string;
   pollMs?: number;
   heightPx?: number;
+  /** Cuándo un mensaje es «mío» si el rol no basta: el domiciliario publica
+   *  como COMPANY igual que su empresa, y sin esto los mensajes de la oficina
+   *  le saldrían como suyos. Por defecto, por rol. */
+  esMio?: (m: ChatMessage) => boolean;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState('');
@@ -94,7 +99,7 @@ export function DeliveryChat({
           </div>
         )}
         {messages.map((m) => {
-          const mine = m.senderRole === meRole;
+          const mine = esMio ? esMio(m) : m.senderRole === meRole;
           return (
             <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
               <div className="max-w-[82%]">

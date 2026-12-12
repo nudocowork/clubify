@@ -118,6 +118,23 @@ export class DeliveryPortalController {
     return this.svc.removeVehicle(user, id);
   }
 
+  // ─── Enlace personal del domiciliario (sin cuenta) ───
+  // Generar otra vez = el enlace anterior deja de servir.
+  @Post('vehicles/:id/access-link')
+  issueAccessLink(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.svc.emitirEnlaceDeRepartidor(user, id);
+  }
+
+  @Delete('vehicles/:id/access-link')
+  revokeAccessLink(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.svc.revocarEnlaceDeRepartidor(user, id);
+  }
+
+  @Get('commissions')
+  commissions(@CurrentUser() user: AuthUser) {
+    return this.svc.listPortalCommissions(user);
+  }
+
   @Patch('deliveries/:id')
   update(
     @CurrentUser() user: AuthUser,

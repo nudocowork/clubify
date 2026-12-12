@@ -405,6 +405,10 @@ export async function middleware(req: NextRequest) {
     url.pathname.startsWith('/registro-pago/') ||
     url.pathname.startsWith('/affiliate') ||
     url.pathname.startsWith('/domicilios') ||
+    // La pantalla del domiciliario (enlace personal, sin login). Pública como
+    // /o/: sin esta línea, en el dominio de una marca caería al resolutor de
+    // dominios. NO confundir con /r, que es otra cosa.
+    url.pathname.startsWith('/repartidor/') ||
     url.pathname.startsWith('/cuponera') ||
     url.pathname.startsWith('/preview/') ||
     url.pathname.startsWith('/manifest') ||

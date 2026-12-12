@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import {
   Fulfillment,
@@ -325,7 +326,7 @@ function assertTopeDeExtras(
 }
 
 @Injectable()
-export class OrdersService {
+export class OrdersService implements OnModuleInit {
   private logger = new Logger(OrdersService.name);
 
   constructor(
@@ -344,6 +345,18 @@ export class OrdersService {
     private appPush: AppPushService,
     private ownerAlert: OwnerOrderAlertService,
   ) {}
+
+  /**
+   * Cuando el DOMICILIO se entrega (portal de la empresa o enlace del
+   * domiciliario), el pedido pasa a entregado por aquí. Se registra al
+   * arrancar porque DeliveryService no puede inyectar OrdersService (OrdersModule
+   * ya importa DeliveryModule: sería circular).
+   */
+  onModuleInit() {
+    this.delivery.alEntregarElDomicilio((orderId, quien) =>
+      this.entregarDesdeElDomicilio(orderId, quien),
+    );
+  }
 
   /** Lista de eventos del pedido delivery que pueden disparar SMS al
    *  courier. El tenant elige cuáles activar desde su panel. */
@@ -2086,13 +2099,84 @@ export class OrdersService {
       );
     }
     const updated = (await this.prisma.order.findUnique({ where: { id } }))!;
+    await this.efectosDelCambioDeEstado(o, next, { actorId: user.id });
+    return updated;
+  }
 
+  /**
+   * El pedido pasa a ENTREGADO porque lo entregó el DOMICILIO (la empresa
+   * desde su portal o el domiciliario desde su enlace).
+   *
+   * Antes no pasaba: el domicilio quedaba «Entregado» y el pedido del negocio
+   * se quedaba en «Listo» para siempre, porque la sincronía solo iba de pedido
+   * a domicilio. Va por los MISMOS efectos que `setStatus` (automatizaciones,
+   * aviso al cliente, panel en vivo), con dos diferencias deliberadas:
+   *
+   *  - Acepta cualquier estado no final, no solo «Listo»: si el domicilio ya
+   *    llegó a la puerta del cliente, dejar el pedido en «Confirmado» porque la
+   *    cocina no tocó «Listo» es dejarlo abierto para siempre.
+   *  - NO suma sello automático. En domicilio el sello lo decide el negocio
+   *    (la pregunta «¿Sumas el sello?» del panel): «entregado» lo marca quien
+   *    reparte, y eso no siempre es que el cliente lo recibió conforme.
+   *
+   * Tampoco vuelve a llamar a `delivery.markDelivered`: el domicilio ya está
+   * entregado, y así no hay bucle pedido ↔ domicilio.
+   */
+  async entregarDesdeElDomicilio(
+    orderId: string,
+    quien: { actorId: string | null; etiqueta: string },
+  ): Promise<'entregado' | 'ya-estaba'> {
+    const o = await this.prisma.order.findUnique({ where: { id: orderId } });
+    if (!o) throw new NotFoundException('Pedido no encontrado');
+    if (o.status === 'DELIVERED' || o.status === 'CANCELLED') return 'ya-estaba';
+    const ahora = new Date();
+    // Misma escritura condicional que setStatus: si el negocio lo marcó a la
+    // vez desde su panel, solo uno dispara los efectos.
+    const { count } = await this.prisma.order.updateMany({
+      where: { id: orderId, status: o.status },
+      data: {
+        status: 'DELIVERED',
+        deliveredAt: ahora,
+        // Los pasos que la cocina se saltó quedan con hora, para que los
+        // reportes de tiempos no tengan huecos.
+        ...(o.confirmedAt ? {} : { confirmedAt: ahora }),
+        ...(o.readyAt ? {} : { readyAt: ahora }),
+      },
+    });
+    if (count === 0) return 'ya-estaba';
+    await this.efectosDelCambioDeEstado(o, 'DELIVERED', {
+      actorId: quien.actorId,
+      desdeElDomicilio: quien.etiqueta,
+    });
+    return 'entregado';
+  }
+
+  /**
+   * Lo que pasa DESPUÉS de que un pedido cambió de estado. Separado de
+   * `setStatus` para que la entrega desde el domicilio dispare exactamente lo
+   * mismo, sin copiar la lista (que es donde dos copias acaban divergiendo).
+   */
+  private async efectosDelCambioDeEstado(
+    o: {
+      id: string;
+      tenantId: string;
+      customerId: string | null;
+      code: string;
+      status: OrderStatus;
+      total: Prisma.Decimal | number;
+    },
+    next: OrderStatus,
+    opts: { actorId: string | null; desdeElDomicilio?: string },
+  ) {
+    const id = o.id;
     await this.prisma.orderEvent.create({
       data: {
         orderId: id,
         type: next === 'CANCELLED' ? 'CANCELLED' : 'STATUS_CHANGED',
-        metadata: { from: o.status, to: next },
-        actorId: user.id,
+        metadata: opts.desdeElDomicilio
+          ? { from: o.status, to: next, via: 'domicilio', por: opts.desdeElDomicilio }
+          : { from: o.status, to: next },
+        actorId: opts.actorId,
       },
     });
 
@@ -2124,7 +2208,10 @@ export class OrdersService {
       // se pidió —usar los pedidos como caja sin fidelizar a quien pasa—, y
       // además no hay cliente al que avisar.
       if (o.customerId) {
-        await this.autoStampOnDelivered(o.tenantId, o.customerId, o.id).catch(() => null);
+        // Desde el domicilio, nunca: ver `entregarDesdeElDomicilio`.
+        if (!opts.desdeElDomicilio) {
+          await this.autoStampOnDelivered(o.tenantId, o.customerId, o.id).catch(() => null);
+        }
         this.automations
           .emit('ORDER_DELIVERED', {
             tenantId: o.tenantId,
@@ -2200,7 +2287,9 @@ export class OrdersService {
         .ensureForOrder(id)
         .then(() => this.delivery.notifyCompanyReadyForPickup(id))
         .catch(() => null);
-    } else if (next === 'DELIVERED') {
+    } else if (next === 'DELIVERED' && !opts.desdeElDomicilio) {
+      // Si la entrega VIENE del domicilio, el domicilio ya está entregado:
+      // volver a marcarlo sería el bucle pedido ↔ domicilio.
       this.delivery.markDelivered(id).catch(() => null);
     } else if (next === 'CANCELLED') {
       this.delivery.markCancelled(id).catch(() => null);
@@ -2218,8 +2307,6 @@ export class OrdersService {
         () => null,
       );
     }
-
-    return updated;
   }
 
   /**

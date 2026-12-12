@@ -6798,6 +6798,16 @@ model DeliveryVehicle {
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
+  // ─── Enlace personal del domiciliario (app del domiciliario, Fase 1) ───
+  /// SHA-256 (hex) del token del enlace /repartidor/<token>. Se busca por aquí;
+  /// el token en claro nunca se guarda. Null = sin enlace (o revocado).
+  accessTokenHash     String?   @unique
+  /// El mismo token CIFRADO con secret-box, solo para reenviarlo en avisos y
+  /// que la empresa lo vuelva a copiar.
+  accessTokenEnc      String?
+  accessTokenIssuedAt DateTime?
+  // Columnas creadas por scripts/apply-repartidor-acceso-migration.cjs.
+
   deliveries Delivery[]
 
   @@index([deliveryCompanyId, isActive])

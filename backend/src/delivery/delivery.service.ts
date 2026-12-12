@@ -12,6 +12,47 @@ import { GrowBusinessService } from '../integrations/grow-business.service';
 import { CustomerOrderSmsService } from '../integrations/customer-order-sms.service';
 import { AuthUser } from '../common/decorators/current-user.decorator';
 import { oficinaDelPedido } from '../orders/pedido-en-oficina';
+import { describirAgendado, rangoDelFiltro } from '../orders/pedidos-agendados';
+import { customerPaymentLabel } from '../common/customer-payment';
+import { decryptSecret, encryptSecret } from '../common/crypto/secret-box';
+import { brandAppUrl } from '../email/brand-email-creds.util';
+import {
+  cobroEnLaEntrega,
+  ENLACE_NO_SIRVE,
+  enlaceDelRepartidor,
+  generarTokenDeAcceso,
+  hashDelToken,
+  telefonoParaMarcar,
+  tokenConFormaValida,
+} from './enlace-del-repartidor';
+
+/** Quién mueve un domicilio de estado: la empresa desde su portal (con
+ *  usuario) o el domiciliario desde su enlace (sin usuario, se le identifica
+ *  por su moto). */
+export type QuienAvanza =
+  | { tipo: 'EMPRESA'; userId: string }
+  | { tipo: 'REPARTIDOR'; vehiculoId: string; conductor: string; placa: string };
+
+/** Lo que OrdersService registra para pasar el pedido a entregado cuando lo
+ *  entrega el domicilio. Ver `alEntregarElDomicilio`. */
+export type EntregaDelPedido = (
+  orderId: string,
+  quien: { actorId: string | null; etiqueta: string },
+) => Promise<unknown>;
+
+/** Estados en los que el domicilio está en manos del domiciliario. */
+const ESTADOS_EN_RUTA: DeliveryStatus[] = ['COURIER_ASSIGNED', 'PICKED_UP', 'ON_THE_WAY'];
+/** Lo único que el domiciliario puede marcar desde su enlace. */
+export const ESTADOS_DEL_REPARTIDOR: DeliveryStatus[] = ['PICKED_UP', 'ON_THE_WAY', 'DELIVERED'];
+
+const TRANSITIONS: Record<DeliveryStatus, DeliveryStatus[]> = {
+  WAITING_COURIER: ['COURIER_ASSIGNED', 'CANCELLED'],
+  COURIER_ASSIGNED: ['PICKED_UP', 'CANCELLED'],
+  PICKED_UP: ['ON_THE_WAY', 'CANCELLED'],
+  ON_THE_WAY: ['DELIVERED', 'CANCELLED'],
+  DELIVERED: [],
+  CANCELLED: [],
+};
 
 /**
  * La cola de dígitos con la que se busca a un cliente por su teléfono, o null
@@ -89,6 +130,22 @@ export class DeliveryService {
     private growBusiness: GrowBusinessService,
     private customerOrderSms: CustomerOrderSmsService,
   ) {}
+
+  /**
+   * Cómo pasa el PEDIDO a entregado cuando lo entrega el domicilio.
+   *
+   * Antes, si la empresa (o ahora el domiciliario) marcaba «Entregado», el
+   * domicilio quedaba entregado pero el pedido del negocio se quedaba en
+   * «Listo» para siempre: la sincronía solo existía en el otro sentido
+   * (pedido → domicilio). Lo registra OrdersService al arrancar porque
+   * OrdersModule ya importa DeliveryModule: inyectarlo aquí sería una
+   * dependencia circular.
+   */
+  private entregaDelPedido: EntregaDelPedido | null = null;
+
+  alEntregarElDomicilio(fn: EntregaDelPedido) {
+    this.entregaDelPedido = fn;
+  }
 
   private async logAction(
     actorId: string | undefined,
@@ -950,6 +1007,43 @@ export class DeliveryService {
     };
   }
 
+  /**
+   * El detalle de las comisiones de la empresa, fila por fila, para que pueda
+   * cuadrar los indicadores de arriba con pedidos concretos.
+   *
+   * Sin el reparto marca/plataforma (`brandAmount`/`masterAmount`): eso es un
+   * acuerdo interno de la plataforma y a la empresa solo le toca lo que debe.
+   */
+  async listPortalCommissions(user: AuthUser) {
+    const companyId = this.assertCompanyUser(user);
+    const rows = await this.prisma.deliveryCommission.findMany({
+      where: { deliveryCompanyId: companyId },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      select: {
+        id: true,
+        amount: true,
+        status: true,
+        createdAt: true,
+        paidAt: true,
+        delivery: {
+          select: {
+            order: { select: { code: true, tenant: { select: { brandName: true } } } },
+          },
+        },
+      },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      createdAt: r.createdAt,
+      orderCode: r.delivery?.order?.code ?? null,
+      businessName: r.delivery?.order?.tenant?.brandName ?? null,
+      amount: Number(r.amount),
+      status: r.status,
+      paidAt: r.paidAt,
+    }));
+  }
+
   /** IDs de negocios habilitados para la empresa (para reclamar domicilios). */
   private async enabledTenantIds(companyId: string): Promise<string[]> {
     const links = await this.prisma.deliveryCompanyTenant.findMany({
@@ -975,7 +1069,7 @@ export class DeliveryService {
       },
       orderBy: { createdAt: 'desc' },
       take: 200,
-      include: { order: { select: ORDER_SELECT }, vehicle: true },
+      include: { order: { select: ORDER_SELECT }, vehicle: { select: VEHICLE_SELECT } },
     });
 
     // Reclamables: sin empresa, esperando repartidor, de un negocio habilitado.
@@ -988,7 +1082,7 @@ export class DeliveryService {
           },
           orderBy: { createdAt: 'desc' },
           take: 100,
-          include: { order: { select: ORDER_SELECT }, vehicle: true },
+          include: { order: { select: ORDER_SELECT }, vehicle: { select: VEHICLE_SELECT } },
         })
       : [];
 
@@ -1042,11 +1136,13 @@ export class DeliveryService {
     const companyId = this.assertCompanyUser(user);
     const d = await this.prisma.delivery.findFirst({
       where: { id: deliveryId, deliveryCompanyId: companyId },
-      select: { id: true },
+      select: { id: true, status: true, vehicleId: true },
     });
     if (!d) throw new NotFoundException('Domicilio no encontrado');
 
     const data: Prisma.DeliveryUpdateInput = {};
+    // Moto NUEVA para este domicilio: es cuando hay que avisarle al conductor.
+    let motoNueva: string | null = null;
     if (dto.vehicleId !== undefined) {
       if (dto.vehicleId) {
         const v = await this.prisma.deliveryVehicle.findFirst({
@@ -1058,6 +1154,16 @@ export class DeliveryService {
         data.courierName = v.driverName;
         data.courierPhone = v.driverPhone ?? null;
         data.courierPlate = v.plate;
+        if (d.vehicleId !== dto.vehicleId) motoNueva = dto.vehicleId;
+        // Elegir la moto ES asignarla. Antes hacía falta un segundo botón
+        // («Asignar moto») para pasar a «Moto asignada», y el domiciliario solo
+        // ve en su enlace los domicilios desde ese estado: si la empresa se
+        // olvidaba del segundo toque, al conductor le llegaba el aviso y al
+        // abrir el enlace no veía nada.
+        if (d.status === 'WAITING_COURIER') {
+          data.status = 'COURIER_ASSIGNED';
+          data.assignedAt = new Date();
+        }
       } else {
         data.vehicle = { disconnect: true };
       }
@@ -1080,18 +1186,230 @@ export class DeliveryService {
     }
 
     await this.prisma.delivery.update({ where: { id: deliveryId }, data });
+    // Sin esperar: el aviso sale por Grow Business (WhatsApp y, si falla, SMS)
+    // y puede tardar segundos. La asignación ya quedó guardada; un aviso que
+    // no sale no puede deshacerla ni dejar a la empresa esperando.
+    if (motoNueva) {
+      this.avisarAlRepartidorAsignado(deliveryId).catch((e) =>
+        this.logger.warn(`aviso al domiciliario delivery=${deliveryId} falló: ${(e as Error).message}`),
+      );
+    }
     return this.getPortalDelivery(user, deliveryId);
+  }
+
+  /**
+   * «🛵 Tienes un domicilio…» al conductor de la moto recién asignada, con su
+   * enlace personal.
+   *
+   * Solo si la moto tiene enlace ACTIVO y teléfono: sin enlace no hay nada que
+   * abrir, y sin teléfono no hay a quién mandarlo. Mismo canal que los avisos
+   * a la empresa (subcuenta general de Grow Business): el domiciliario es
+   * parte de la operación de la empresa, no un cliente final.
+   *
+   * Devuelve si se envió, para poder probarlo. Nunca lanza.
+   */
+  async avisarAlRepartidorAsignado(deliveryId: string): Promise<boolean> {
+    try {
+      const d = await this.prisma.delivery.findUnique({
+        where: { id: deliveryId },
+        select: {
+          id: true,
+          status: true,
+          address: true,
+          vehicle: {
+            select: {
+              id: true,
+              isActive: true,
+              driverPhone: true,
+              accessTokenHash: true,
+              accessTokenEnc: true,
+              company: { select: { whiteLabel: { select: { domain: true, appDomain: true } } } },
+            },
+          },
+          order: {
+            select: {
+              code: true,
+              deliveryAddress: true,
+              scheduledFor: true,
+              tenant: { select: { brandName: true, country: true, timezone: true } },
+            },
+          },
+        },
+      });
+      const v = d?.vehicle;
+      if (!d || !v || !d.order) return false;
+      if (d.status === 'DELIVERED' || d.status === 'CANCELLED') return false;
+      // Un pedido de OFICINA se entrega andando dentro del coworking: no hay
+      // domiciliario al que avisar (mismo candado que el aviso a la empresa).
+      if (oficinaDelPedido(d.order.deliveryAddress)) return false;
+      if (!v.isActive || !v.accessTokenHash || !v.accessTokenEnc) return false;
+      const telefono = telefonoParaMarcar(v.driverPhone, d.order.tenant?.country);
+      if (!telefono) return false;
+
+      let token: string;
+      try {
+        token = decryptSecret(v.accessTokenEnc);
+      } catch {
+        return false;
+      }
+      // El cifrado podría estar desfasado del hash (clave rotada, edición a
+      // mano): un enlace que no abre es peor que ningún aviso.
+      if (hashDelToken(token) !== v.accessTokenHash) return false;
+
+      const account = await this.resolveGrowAccount();
+      if (!account) return false;
+
+      const enlace = enlaceDelRepartidor(this.baseDelEnlace(v.company?.whiteLabel), token);
+      const direccion = d.address ?? addressToText(d.order.deliveryAddress) ?? 'sin dirección';
+      const agendado = d.order.scheduledFor
+        ? `\n🕒 Programado: ${describirAgendado(d.order.scheduledFor, d.order.tenant?.timezone).corto}`
+        : '';
+      const body =
+        `🛵 Tienes un domicilio: #${d.order.code} · ${d.order.tenant?.brandName ?? 'Negocio'} → ${direccion}.` +
+        agendado +
+        `\nÁbrelo aquí: ${enlace}`;
+
+      const wa = await this.growBusiness
+        .sendWhatsAppWithCreds({ locationId: account.locationId, apiKey: account.apiKey }, telefono, body)
+        .catch(() => ({ ok: false as const }));
+      if (wa.ok) return true;
+      const sms = await this.growBusiness
+        .sendSmsWithCreds(
+          { locationId: account.locationId, apiKey: account.apiKey, switchNumber: account.switchNumber },
+          telefono,
+          body,
+        )
+        .catch(() => null);
+      return !!sms?.ok;
+    } catch (e) {
+      this.logger.warn(`avisarAlRepartidorAsignado delivery=${deliveryId} falló: ${(e as Error).message}`);
+      return false;
+    }
+  }
+
+  /** Dominio del enlace: el panel de la marca de la empresa si tiene uno
+   *  propio, la plataforma si no. WhatsApp pinta la vista previa del dominio:
+   *  a un domiciliario de una empresa de Sellea no le debe llegar una tarjeta
+   *  de Clubify. */
+  private baseDelEnlace(
+    wl: { domain?: string | null; appDomain?: string | null } | null | undefined,
+  ): string {
+    return brandAppUrl(wl, process.env.APP_URL ?? 'https://app.soyclubify.com');
   }
 
   // ─────────────────── Flota de motos de la empresa (PDF245 P1) ───────────────────
 
   async listVehicles(user: AuthUser) {
     const companyId = this.assertCompanyUser(user);
-    const vehicles = await this.prisma.deliveryVehicle.findMany({
-      where: { deliveryCompanyId: companyId },
-      orderBy: [{ isActive: 'desc' }, { createdAt: 'asc' }],
+    const [vehicles, ctx] = await Promise.all([
+      this.prisma.deliveryVehicle.findMany({
+        where: { deliveryCompanyId: companyId },
+        orderBy: [{ isActive: 'desc' }, { createdAt: 'asc' }],
+      }),
+      this.contextoDeFlota(companyId),
+    ]);
+    return vehicles.map((v) => this.vehiculoParaLaEmpresa(v, ctx));
+  }
+
+  /**
+   * Lo que hace falta para pintar el enlace de cada moto: el dominio (el de la
+   * marca de la empresa) y el país con el que completar el teléfono del
+   * conductor para el botón «Enviar por WhatsApp». La empresa no tiene país
+   * propio; se toma el de su primer negocio, que es donde opera.
+   */
+  private async contextoDeFlota(companyId: string): Promise<{ base: string; pais: string }> {
+    const company = await this.prisma.deliveryCompany.findUnique({
+      where: { id: companyId },
+      select: {
+        whiteLabel: { select: { domain: true, appDomain: true } },
+        tenants: { select: { tenant: { select: { country: true } } }, take: 1 },
+      },
     });
-    return vehicles.map(serializeVehicle);
+    return {
+      base: this.baseDelEnlace(company?.whiteLabel),
+      pais: company?.tenants?.[0]?.tenant?.country ?? 'CO',
+    };
+  }
+
+  private vehiculoParaLaEmpresa(v: any, ctx: { base: string; pais: string }) {
+    let url: string | null = null;
+    if (v.accessTokenHash && v.accessTokenEnc) {
+      try {
+        const token = decryptSecret(v.accessTokenEnc);
+        if (hashDelToken(token) === v.accessTokenHash) url = enlaceDelRepartidor(ctx.base, token);
+      } catch {
+        url = null;
+      }
+    }
+    return {
+      ...serializeVehicle(v),
+      driverPhoneIntl: telefonoParaMarcar(v.driverPhone, ctx.pais),
+      accessLink: {
+        active: !!v.accessTokenHash,
+        issuedAt: v.accessTokenIssuedAt ?? null,
+        // Null con el enlace activo = no se pudo descifrar (falta la clave): el
+        // enlace sigue sirviendo, pero para volver a copiarlo hay que generar
+        // uno nuevo.
+        url,
+      },
+    };
+  }
+
+  /**
+   * Genera (o REGENERA) el enlace personal del conductor de una moto.
+   *
+   * Regenerar invalida el anterior: el hash cambia y el viejo deja de casar.
+   * Es lo que hace la empresa cuando el enlace se filtró o el celular cambió
+   * de manos.
+   */
+  async emitirEnlaceDeRepartidor(user: AuthUser, vehicleId: string) {
+    const companyId = this.assertCompanyUser(user);
+    const owned = await this.prisma.deliveryVehicle.findFirst({
+      where: { id: vehicleId, deliveryCompanyId: companyId },
+      select: { id: true, isActive: true },
+    });
+    if (!owned) throw new NotFoundException('Moto no encontrada.');
+    if (!owned.isActive) {
+      throw new BadRequestException('Activa la moto antes de generar su enlace.');
+    }
+    const token = generarTokenDeAcceso();
+    let enc: string | null = null;
+    try {
+      enc = encryptSecret(token);
+    } catch (e) {
+      // Sin SECRETS_ENC_KEY el enlace funciona igual; lo que no se puede es
+      // reenviarlo en el aviso de asignación. Mejor un enlace sin reenvío que
+      // ninguno.
+      this.logger.warn(`enlace de repartidor sin cifrar (no se podrá reenviar): ${(e as Error).message}`);
+    }
+    const issuedAt = new Date();
+    await this.prisma.deliveryVehicle.update({
+      where: { id: vehicleId },
+      data: { accessTokenHash: hashDelToken(token), accessTokenEnc: enc, accessTokenIssuedAt: issuedAt },
+    });
+    await this.logAction(user.id, 'delivery.courier_link.issue', `deliveryVehicle:${vehicleId}`, {
+      deliveryCompanyId: companyId,
+    });
+    const ctx = await this.contextoDeFlota(companyId);
+    return { url: enlaceDelRepartidor(ctx.base, token), issuedAt, reenviable: !!enc };
+  }
+
+  /** Revoca el enlace: desde ya, abrirlo da «Este enlace ya no funciona». */
+  async revocarEnlaceDeRepartidor(user: AuthUser, vehicleId: string) {
+    const companyId = this.assertCompanyUser(user);
+    const owned = await this.prisma.deliveryVehicle.findFirst({
+      where: { id: vehicleId, deliveryCompanyId: companyId },
+      select: { id: true },
+    });
+    if (!owned) throw new NotFoundException('Moto no encontrada.');
+    await this.prisma.deliveryVehicle.update({
+      where: { id: vehicleId },
+      data: SIN_ENLACE,
+    });
+    await this.logAction(user.id, 'delivery.courier_link.revoke', `deliveryVehicle:${vehicleId}`, {
+      deliveryCompanyId: companyId,
+    });
+    return { ok: true };
   }
 
   async createVehicle(
@@ -1111,7 +1429,7 @@ export class DeliveryService {
         driverPhone: dto.driverPhone?.trim() || null,
       },
     });
-    return serializeVehicle(v);
+    return this.vehiculoParaLaEmpresa(v, await this.contextoDeFlota(companyId));
   }
 
   async updateVehicle(
@@ -1127,21 +1445,32 @@ export class DeliveryService {
     const companyId = this.assertCompanyUser(user);
     const owned = await this.prisma.deliveryVehicle.findFirst({
       where: { id: vehicleId, deliveryCompanyId: companyId },
-      select: { id: true },
+      select: { id: true, driverName: true, driverPhone: true },
     });
     if (!owned) throw new NotFoundException('Moto no encontrada.');
+    const driverName = dto.driverName === undefined ? undefined : dto.driverName.trim();
+    const driverPhone =
+      dto.driverPhone === undefined ? undefined : dto.driverPhone.trim() || null;
+    // El enlace es de la PERSONA que conduce la moto, aunque viva en la moto.
+    // Si la moto se desactiva o cambia de conductor, el enlace viejo se apaga:
+    // si no, quien dejó de trabajar seguiría viendo nombres, teléfonos y
+    // direcciones de clientes desde el celular que se llevó. Reactivar la moto
+    // NO revive el enlace: hay que generar uno nuevo y entregarlo.
+    const cambiaConductor =
+      (driverName !== undefined && driverName !== owned.driverName) ||
+      (driverPhone !== undefined && driverPhone !== (owned.driverPhone ?? null));
+    const apagaEnlace = dto.isActive === false || cambiaConductor;
     const v = await this.prisma.deliveryVehicle.update({
       where: { id: vehicleId },
       data: {
         plate: dto.plate === undefined ? undefined : dto.plate.trim(),
-        driverName:
-          dto.driverName === undefined ? undefined : dto.driverName.trim(),
-        driverPhone:
-          dto.driverPhone === undefined ? undefined : dto.driverPhone.trim() || null,
+        driverName,
+        driverPhone,
         isActive: dto.isActive === undefined ? undefined : dto.isActive,
+        ...(apagaEnlace ? SIN_ENLACE : {}),
       },
     });
-    return serializeVehicle(v);
+    return this.vehiculoParaLaEmpresa(v, await this.contextoDeFlota(companyId));
   }
 
   async removeVehicle(user: AuthUser, vehicleId: string) {
@@ -1164,26 +1493,39 @@ export class DeliveryService {
     next: DeliveryStatus,
   ) {
     const companyId = this.assertCompanyUser(user);
+    await this.avanzarEstado(deliveryId, { deliveryCompanyId: companyId }, next, {
+      tipo: 'EMPRESA',
+      userId: user.id,
+    });
+    return this.getPortalDelivery(user, deliveryId);
+  }
+
+  /**
+   * La máquina de estados del domicilio, UNA sola para la empresa y para el
+   * domiciliario: mismo SMS «va en camino» al cliente, misma comisión al
+   * entregar, misma sincronía con el pedido. `filtro` es lo que acota quién
+   * puede tocar qué (la empresa dueña, o la moto del enlace).
+   */
+  private async avanzarEstado(
+    deliveryId: string,
+    filtro: Prisma.DeliveryWhereInput,
+    next: DeliveryStatus,
+    quien: QuienAvanza,
+  ): Promise<void> {
     const d = await this.prisma.delivery.findFirst({
-      where: { id: deliveryId, deliveryCompanyId: companyId },
+      where: { ...filtro, id: deliveryId },
       select: {
         id: true,
         status: true,
         courierName: true,
         etaMinutes: true,
+        tenantId: true,
+        orderId: true,
         order: { select: { id: true, tenantId: true } },
       },
     });
     if (!d) throw new NotFoundException('Domicilio no encontrado');
 
-    const TRANSITIONS: Record<DeliveryStatus, DeliveryStatus[]> = {
-      WAITING_COURIER: ['COURIER_ASSIGNED', 'CANCELLED'],
-      COURIER_ASSIGNED: ['PICKED_UP', 'CANCELLED'],
-      PICKED_UP: ['ON_THE_WAY', 'CANCELLED'],
-      ON_THE_WAY: ['DELIVERED', 'CANCELLED'],
-      DELIVERED: [],
-      CANCELLED: [],
-    };
     if (!TRANSITIONS[d.status].includes(next)) {
       throw new BadRequestException(`Transición inválida: ${d.status} → ${next}`);
     }
@@ -1200,12 +1542,62 @@ export class DeliveryService {
     if (next === 'DELIVERED') stamp.deliveredAt = new Date();
     if (next === 'CANCELLED') stamp.cancelledAt = new Date();
 
-    await this.prisma.delivery.update({
-      where: { id: deliveryId },
+    // ESCRITURA CONDICIONAL: solo si sigue en el estado que leímos. Ahora hay
+    // DOS pantallas que mueven el mismo domicilio (la empresa y el conductor):
+    // sin esto, los dos tocando «En camino» a la vez mandaban dos SMS al
+    // cliente, y dos «Entregado» corrían dos veces la entrega del pedido.
+    const { count } = await this.prisma.delivery.updateMany({
+      where: { id: deliveryId, status: d.status },
       data: { status: next, ...stamp },
     });
+    if (count === 0) {
+      throw new BadRequestException(
+        'El domicilio cambió de estado mientras tanto. Recarga para ver cómo quedó.',
+      );
+    }
+
+    if (quien.tipo === 'REPARTIDOR') {
+      // El domiciliario no tiene usuario: queda registrado por su moto, que es
+      // lo que la empresa reconoce («lo marcó Pedro, la de placa ABC12D»).
+      await this.audit.log({
+        actorId: null,
+        tenantId: d.tenantId,
+        action: 'delivery.courier.status',
+        resource: `delivery:${deliveryId}`,
+        metadata: {
+          de: d.status,
+          a: next,
+          vehiculoId: quien.vehiculoId,
+          conductor: quien.conductor,
+          placa: quien.placa,
+        },
+      });
+    }
+
     if (next === 'DELIVERED') {
       await this.ensureCommissionForDelivery(deliveryId).catch(() => null);
+      // El pedido del negocio pasa a «Entregado» por la vía oficial de pedidos
+      // (automatizaciones, aviso al cliente, panel en vivo). Esa vía NO vuelve
+      // a llamar aquí —lo que hace es `markDelivered`, que no pasa por esta
+      // función—, así que no hay bucle pedido ↔ domicilio.
+      //
+      // CANCELLED, en cambio, NO cancela el pedido: que la empresa suelte un
+      // domicilio («no tengo moto», «la dirección no existe») no significa que
+      // el cliente ya no lo quiera. El negocio decide qué hace con su pedido.
+      if (this.entregaDelPedido && d.orderId) {
+        const etiqueta =
+          quien.tipo === 'REPARTIDOR'
+            ? `${quien.conductor} (domiciliario, ${quien.placa})`
+            : 'empresa de domicilios';
+        await this.entregaDelPedido(d.orderId, {
+          actorId: quien.tipo === 'EMPRESA' ? quien.userId : null,
+          etiqueta,
+        }).catch((e) =>
+          this.logger.warn(
+            `sincronizar pedido entregado order=${d.orderId} falló: ${(e as Error).message}`,
+          ),
+        );
+      }
     }
     // PDF 1256 F3: SMS al CLIENTE "tu pedido va en camino" (opt-in por negocio).
     // El servicio filtra por config + evento; best-effort.
@@ -1216,7 +1608,117 @@ export class DeliveryService {
         })
         .catch(() => null);
     }
-    return this.getPortalDelivery(user, deliveryId);
+  }
+
+  // ───────────────── App del domiciliario (enlace personal, sin login) ─────────────────
+
+  /**
+   * La moto dueña de un enlace, o 404. El MISMO 404 para enlace mal formado,
+   * inexistente, revocado, de una moto desactivada o de una empresa apagada:
+   * distinguirlos le diría a quien prueba enlaces cuáles existieron.
+   */
+  private async motoDelEnlace(token: string) {
+    if (!tokenConFormaValida(token)) throw new NotFoundException(ENLACE_NO_SIRVE);
+    const v = await this.prisma.deliveryVehicle.findUnique({
+      where: { accessTokenHash: hashDelToken(token) },
+      select: {
+        id: true,
+        plate: true,
+        driverName: true,
+        isActive: true,
+        deliveryCompanyId: true,
+        company: { select: { name: true, logoUrl: true, isActive: true } },
+      },
+    });
+    if (!v || !v.isActive || !v.company?.isActive) throw new NotFoundException(ENLACE_NO_SIRVE);
+    return v;
+  }
+
+  /**
+   * Lo que el domiciliario puede ver: los domicilios de SU moto que están en
+   * ruta, más los que entregó hoy (para que pueda revisar lo que cerró). Lo de
+   * ayer ya no: el enlace vive en un celular y lo que no hace falta no se
+   * enseña. Acotado también a la empresa dueña de la moto, por si un
+   * domicilio cambió de empresa con la moto asignada.
+   */
+  private visiblesParaLaMoto(v: { id: string; deliveryCompanyId: string }): Prisma.DeliveryWhereInput {
+    const inicioDeHoy = rangoDelFiltro('hoy', new Date(), 'America/Bogota').desde;
+    return {
+      vehicleId: v.id,
+      deliveryCompanyId: v.deliveryCompanyId,
+      OR: [
+        { status: { in: ESTADOS_EN_RUTA } },
+        { status: 'DELIVERED', deliveredAt: { gte: inicioDeHoy } },
+      ],
+    };
+  }
+
+  async getRepartidor(token: string) {
+    const v = await this.motoDelEnlace(token);
+    const rows = await this.prisma.delivery.findMany({
+      where: this.visiblesParaLaMoto(v),
+      orderBy: { createdAt: 'asc' },
+      take: 50,
+      select: REPARTIDOR_DELIVERY_SELECT,
+    });
+    const ahora = new Date();
+    return {
+      conductor: { nombre: v.driverName, placa: v.plate },
+      empresa: { nombre: v.company?.name ?? 'Domicilios', logoUrl: v.company?.logoUrl ?? null },
+      domicilios: rows
+        // Un pedido de oficina no tiene domiciliario (ver ensureForOrder); los
+        // anteriores a ese arreglo pueden tener seguimiento igual.
+        .filter((d) => !oficinaDelPedido(d.order?.deliveryAddress))
+        .map((d) => serializarParaRepartidor(d, ahora)),
+    };
+  }
+
+  async repartidorCambiaEstado(token: string, deliveryId: string, next: DeliveryStatus) {
+    const v = await this.motoDelEnlace(token);
+    // El domiciliario solo marca lo que hace él: recoger, salir y entregar.
+    // Asignar o cancelar es decisión de la empresa, desde su portal.
+    if (!ESTADOS_DEL_REPARTIDOR.includes(next)) {
+      throw new BadRequestException('Ese estado lo cambia tu empresa, no el domiciliario.');
+    }
+    await this.avanzarEstado(deliveryId, this.visiblesParaLaMoto(v), next, {
+      tipo: 'REPARTIDOR',
+      vehiculoId: v.id,
+      conductor: v.driverName,
+      placa: v.plate,
+    });
+    return this.getRepartidor(token);
+  }
+
+  private async domicilioDeLaMoto(token: string, deliveryId: string) {
+    const v = await this.motoDelEnlace(token);
+    const d = await this.prisma.delivery.findFirst({
+      where: { ...this.visiblesParaLaMoto(v), id: deliveryId },
+      select: { id: true, orderId: true },
+    });
+    if (!d) throw new NotFoundException('Domicilio no encontrado');
+    return { v, d };
+  }
+
+  async repartidorChatList(token: string, deliveryId: string) {
+    const { d } = await this.domicilioDeLaMoto(token, deliveryId);
+    return this.chatList(d.orderId);
+  }
+
+  async repartidorChatPost(token: string, deliveryId: string, body: string) {
+    const text = this.cleanBody(body);
+    const { v, d } = await this.domicilioDeLaMoto(token, deliveryId);
+    // Publica como COMPANY (el domiciliario ES la empresa ante el cliente y el
+    // negocio) pero con su nombre, para que se sepa quién escribe sin añadir
+    // un rol nuevo al enum de la base.
+    await this.prisma.deliveryMessage.create({
+      data: {
+        orderId: d.orderId,
+        senderRole: 'COMPANY',
+        senderName: `${v.driverName} (domiciliario)`,
+        body: text,
+      },
+    });
+    return this.chatList(d.orderId);
   }
 
   // ───────────────────── Público: seguimiento del cliente (Fase 3A) ─────────────────────
@@ -1322,7 +1824,7 @@ export class DeliveryService {
     const companyId = this.assertCompanyUser(user);
     const d = await this.prisma.delivery.findFirst({
       where: { id: deliveryId, deliveryCompanyId: companyId },
-      include: { order: { select: ORDER_SELECT }, vehicle: true },
+      include: { order: { select: ORDER_SELECT }, vehicle: { select: VEHICLE_SELECT } },
     });
     if (!d) throw new NotFoundException('Domicilio no encontrado');
     return serializeDelivery(d, false);
@@ -1645,9 +2147,121 @@ const ORDER_SELECT = {
   deliveryAddress: true,
   createdAt: true,
   status: true,
+  scheduledFor: true,
   customer: { select: { fullName: true, phone: true } },
-  tenant: { select: { brandName: true, slug: true } },
+  tenant: { select: { brandName: true, slug: true, timezone: true } },
 } as const;
+
+/** La moto tal como la ve el portal en cada domicilio: SIN las columnas del
+ *  enlace. Que el hash o el token cifrado no viajen en la lista de pedidos. */
+const VEHICLE_SELECT = {
+  id: true,
+  plate: true,
+  driverName: true,
+  driverPhone: true,
+  isActive: true,
+} as const;
+
+/** Apagar el enlace de una moto (revocar, desactivar, cambiar conductor). */
+const SIN_ENLACE = {
+  accessTokenHash: null,
+  accessTokenEnc: null,
+  accessTokenIssuedAt: null,
+} as const;
+
+/** Lo que necesita la pantalla del domiciliario, y nada más. */
+const REPARTIDOR_DELIVERY_SELECT = {
+  id: true,
+  status: true,
+  address: true,
+  etaMinutes: true,
+  deliveredAt: true,
+  order: {
+    select: {
+      code: true,
+      items: true,
+      total: true,
+      customerNote: true,
+      customerName: true,
+      scheduledFor: true,
+      deliveryAddress: true,
+      paymentStatus: true,
+      customerPaymentMethod: true,
+      customerPaymentOther: true,
+      customer: { select: { fullName: true, phone: true } },
+      location: { select: { name: true, address: true } },
+      tenant: {
+        select: {
+          brandName: true,
+          country: true,
+          timezone: true,
+          currencySymbol: true,
+          phone: true,
+          whatsappPhone: true,
+          whatsappOrdersPhone: true,
+        },
+      },
+    },
+  },
+} as const;
+
+type AgendadoParaPintar = { iso: string; hora: string; corto: string; esHoy: boolean } | null;
+
+function agendadoParaPintar(
+  scheduledFor: Date | null | undefined,
+  zona: string | null | undefined,
+  ahora: Date,
+): AgendadoParaPintar {
+  if (!scheduledFor) return null;
+  const d = describirAgendado(scheduledFor, zona);
+  // En la zona del NEGOCIO, no en la del servidor (UTC) ni en la del celular:
+  // «hoy» es el día de quien cocina y entrega.
+  const hoy = describirAgendado(ahora, zona).fecha;
+  return { iso: scheduledFor.toISOString(), hora: d.hora, corto: d.corto, esHoy: d.fecha === hoy };
+}
+
+function serializarParaRepartidor(d: any, ahora: Date) {
+  const o = d.order ?? {};
+  const t = o.tenant ?? {};
+  const items: any[] = Array.isArray(o.items) ? o.items : [];
+  const metodo = customerPaymentLabel(o.customerPaymentMethod, o.customerPaymentOther);
+  const cobro = cobroEnLaEntrega(o.paymentStatus);
+  return {
+    id: d.id,
+    estado: d.status as DeliveryStatus,
+    codigo: o.code ?? null,
+    etaMinutes: d.etaMinutes ?? null,
+    entregadoEn: d.deliveredAt ?? null,
+    negocio: {
+      nombre: t.brandName ?? 'Negocio',
+      telefono: telefonoParaMarcar(
+        t.whatsappOrdersPhone || t.whatsappPhone || t.phone,
+        t.country,
+      ),
+      sede: o.location ? { nombre: o.location.name, direccion: o.location.address || null } : null,
+    },
+    cliente: {
+      nombre: o.customer?.fullName ?? o.customerName ?? 'Cliente',
+      telefono: telefonoParaMarcar(o.customer?.phone, t.country),
+    },
+    direccion: d.address ?? addressToText(o.deliveryAddress),
+    articulos: items
+      .filter((i) => i && typeof i.name === 'string')
+      .map((i) => ({
+        cantidad: Number(i.qty) || 1,
+        nombre: i.name,
+        extras: Array.isArray(i.extras)
+          ? i.extras.map((x: any) => x?.name).filter((x: any) => typeof x === 'string')
+          : [],
+        nota: typeof i.note === 'string' && i.note.trim() ? i.note.trim() : null,
+      })),
+    total: o.total == null ? null : Number(o.total),
+    moneda: t.currencySymbol?.trim() || '$',
+    cobro: { ...cobro, metodo: metodo || null },
+    agendado: agendadoParaPintar(o.scheduledFor, t.timezone, ahora),
+    notas: o.customerNote ?? null,
+  };
+}
 
 function serializeDelivery(d: any, claimable: boolean) {
   return {
@@ -1686,6 +2300,14 @@ function serializeDelivery(d: any, claimable: boolean) {
           customerPhone: d.order.customer?.phone ?? null,
           businessName: d.order.tenant?.brandName ?? null,
           businessSlug: d.order.tenant?.slug ?? null,
+          // Pedido agendado: la empresa tiene que ver la hora antes de mandar
+          // una moto a recoger algo que es para el viernes.
+          scheduledFor: d.order.scheduledFor ?? null,
+          agendado: agendadoParaPintar(
+            d.order.scheduledFor,
+            d.order.tenant?.timezone,
+            new Date(),
+          ),
         }
       : null,
   };

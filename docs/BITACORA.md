@@ -8,6 +8,38 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-12 (248) — Domicilios Fase 1: app del domiciliario por enlace personal (SIN DESPLEGAR, migración ANTES)
+
+Pedido en el chat: terminar el portal de domicilios y hacer una app para el domiciliario. Hecho por un subagente y revisado.
+
+**Decisión:** el domiciliario no tiene cuenta. Tiene un **enlace personal** `/repartidor/<token>` que la empresa genera desde «Mi flota». El login solo acepta correo, y los mensajeros no tienen correo ni clave. La cuenta propia dentro de la app queda para la Fase 2.
+
+- **Esquema:** `DeliveryVehicle.accessTokenHash` (@unique, sha256), `accessTokenEnc` (secret-box, para reenviar) y `accessTokenIssuedAt`. Migración aditiva `scripts/apply-repartidor-acceso-migration.cjs`. **Correrla ANTES del backend:** sin ella, `GET /delivery-portal/vehicles` da 500.
+- **Portal:**
+  - `POST/DELETE /delivery-portal/vehicles/:id/access-link`: generar un enlace invalida el anterior.
+  - `GET /delivery-portal/commissions`: detalle de las comisiones de la empresa.
+  - Los domicilios traen `scheduledFor`/`agendado`.
+  - En `/domicilios`: enlace por moto (generar, copiar, WhatsApp, revocar), hora de los agendados y sección de comisiones.
+- **Público** (`repartidor.controller.ts`, `@Public`, throttle, `no-store`):
+  - `GET /public/repartidor/:token`;
+  - `POST …/domicilios/:id/estado` (solo PICKED_UP/ON_THE_WAY/DELIVERED, avanzando);
+  - chat como COMPANY con el nombre «<conductor> (domiciliario)».
+  - Cualquier token malo da el mismo 404. Solo ve los domicilios de su moto: en ruta y entregados hoy.
+- **Una sola máquina de estados** (`avanzarEstado`) para la empresa y el domiciliario. La escritura es condicional, así que dos «Entregado» simultáneos no se procesan dos veces. Los cambios del domiciliario quedan en AuditLog.
+- **Arreglo:** al entregar desde el portal o desde el domiciliario, ahora el **pedido** también queda entregado (`OrdersService.entregarDesdeElDomicilio`, sin bucle y sin sello automático). Cancelar desde el portal NO cancela el pedido.
+- **Aviso al domiciliario** por WhatsApp/SMS al asignarle la moto, con su enlace. Elegir la moto pasa el domicilio a COURIER_ASSIGNED.
+- **El enlace se apaga** al desactivar la moto o al cambiar de conductor. Usa el dominio de la marca de la empresa.
+- **Frontend** `/repartidor/[token]`, mobile-first:
+  - botones grandes de estado y de Maps, Waze, llamar y WhatsApp;
+  - «Cobrar $X» y chat;
+  - polling cada 20 s y `noindex`.
+- **Pruebas:** 25 nuevas (`repartidor-enlace.spec.ts`, `orders/entrega-desde-domicilio.spec.ts`). vitest de delivery, orders y common: 438 en verde. tsc del back y del front y eslint limpios. 8 candados comprobados en rojo.
+- **Riesgos:**
+  - el enlace es la credencial: no caduca solo y el throttle no frena porque falta trust proxy;
+  - cuando la entrega viene del domiciliario, el negocio no ve «¿Sumas el sello?»;
+  - en el chat de la empresa, los mensajes del domiciliario salen como propios.
+- **Orden:** migración → backend → frontend.
+
 ## 2026-12-12 (247) — Comisión sobre ofertas con descuento + pago vigente evita suspensión por reembolso (SIN DESPLEGAR)
 
 Dos arreglos de raíz que pidió Sara («esto no puede volver a pasar» y «si hay un pago manual vigente, el negocio sigue activo»). Hechos por subagentes y revisados. Suite `src/billing src/referrals src/finance`: 77 archivos, 893 tests en verde.

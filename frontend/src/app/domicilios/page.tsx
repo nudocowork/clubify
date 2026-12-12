@@ -13,14 +13,28 @@ type Order = {
   customerPhone: string | null;
   businessName: string | null;
   businessSlug: string | null;
+  /** Pedido agendado, ya formateado en la zona del negocio por el servidor. */
+  agendado?: { iso: string; hora: string; corto: string; esHoy: boolean } | null;
 };
 type Vehicle = {
   id: string;
   plate: string;
   driverName: string;
   driverPhone: string | null;
+  /** El teléfono con indicativo, listo para wa.me (lo arma el servidor). */
+  driverPhoneIntl?: string | null;
   isActive: boolean;
   createdAt: string;
+  accessLink?: { active: boolean; issuedAt: string | null; url: string | null };
+};
+type Commission = {
+  id: string;
+  createdAt: string;
+  orderCode: string | null;
+  businessName: string | null;
+  amount: number;
+  status: 'PENDING' | 'PAID';
+  paidAt: string | null;
 };
 type Delivery = {
   id: string;
@@ -192,6 +206,17 @@ export default function DeliveryBoardPage() {
     await api(`/delivery-portal/vehicles/${id}`, { method: 'DELETE' });
     await loadVehicles();
   }
+  async function issueLink(id: string): Promise<string | null> {
+    const r = await api<{ url: string }>(`/delivery-portal/vehicles/${id}/access-link`, {
+      method: 'POST',
+    });
+    await loadVehicles();
+    return r?.url ?? null;
+  }
+  async function revokeLink(id: string) {
+    await api(`/delivery-portal/vehicles/${id}/access-link`, { method: 'DELETE' });
+    await loadVehicles();
+  }
 
   const fetchBusinessChats = useCallback(
     () =>
@@ -226,12 +251,17 @@ export default function DeliveryBoardPage() {
         </div>
       )}
 
+      {/* El detalle de lo que suman los indicadores de arriba. */}
+      <CommissionsSection />
+
       {/* PDF245 P1: flota de motos de la empresa. */}
       <FleetSection
         vehicles={vehicles}
         onAdd={addVehicle}
         onToggle={toggleVehicle}
         onRemove={removeVehicle}
+        onIssueLink={issueLink}
+        onRevokeLink={revokeLink}
       />
 
       {/* PDF 1254: chats directos por NEGOCIO (independiente de los pedidos). */}
@@ -362,6 +392,19 @@ function DeliveryCard({
         </span>
       </div>
 
+      {/* Agendado: visible ANTES de mandar una moto, también en «Disponibles
+          para recoger», para no recoger hoy algo que es para el viernes. */}
+      {o?.agendado && (
+        <div
+          className="mt-2 inline-block text-[12.5px] font-bold rounded-[8px] px-2.5 py-1"
+          style={{ background: '#fef3c7', color: '#92400e' }}
+        >
+          🕒{' '}
+          {o.agendado.esHoy
+            ? `Programado para las ${o.agendado.hora}`
+            : `Programado: ${o.agendado.corto}`}
+        </div>
+      )}
       <div className="mt-2 text-[13px]" style={{ color: '#334155' }}>
         📍 {d.address || '—'}
       </div>
@@ -519,6 +562,8 @@ function FleetSection({
   onAdd,
   onToggle,
   onRemove,
+  onIssueLink,
+  onRevokeLink,
 }: {
   vehicles: Vehicle[];
   onAdd: (v: {
@@ -528,6 +573,8 @@ function FleetSection({
   }) => Promise<void>;
   onToggle: (id: string, isActive: boolean) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
+  onIssueLink: (id: string) => Promise<string | null>;
+  onRevokeLink: (id: string) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [plate, setPlate] = useState('');
@@ -614,12 +661,13 @@ function FleetSection({
               {vehicles.map((v) => (
                 <div
                   key={v.id}
-                  className="flex items-center justify-between gap-2 rounded-[10px] px-3 py-2"
+                  className="rounded-[10px] px-3 py-2"
                   style={{
                     background: v.isActive ? '#f8fafc' : '#f1f5f9',
                     opacity: v.isActive ? 1 : 0.55,
                   }}
                 >
+                <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div
                       className="text-[13px] font-semibold"
@@ -642,7 +690,7 @@ function FleetSection({
                     </button>
                     <button
                       onClick={() => {
-                        if (confirm('¿Quitar esta moto de la flota?')) onRemove(v.id);
+                        if (confirm('¿Quitar esta moto de la flota? Si tiene enlace del domiciliario, dejará de funcionar.')) onRemove(v.id);
                       }}
                       style={{ color: '#b91c1c' }}
                     >
@@ -650,7 +698,236 @@ function FleetSection({
                     </button>
                   </div>
                 </div>
+                {v.isActive && (
+                  <CourierLink v={v} onIssue={onIssueLink} onRevoke={onRevokeLink} />
+                )}
+                </div>
               ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** «Activo desde el 12 dic, 3:05 p. m.» en la hora del celular de la empresa. */
+function desde(iso: string | null): string {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleString('es-CO', {
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * El enlace personal del conductor de una moto: con él ve sus domicilios y los
+ * marca (recogido, en camino, entregado) sin cuenta ni contraseña. El enlace
+ * ES la llave: por eso se puede revocar o regenerar, y se apaga solo al
+ * desactivar la moto o cambiar de conductor.
+ */
+function CourierLink({
+  v,
+  onIssue,
+  onRevoke,
+}: {
+  v: Vehicle;
+  onIssue: (id: string) => Promise<string | null>;
+  onRevoke: (id: string) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const link = v.accessLink;
+  const active = !!link?.active;
+  const url = link?.url ?? null;
+
+  async function copy(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      window.prompt('Copia el enlace:', text);
+    }
+  }
+
+  async function issue() {
+    if (
+      active &&
+      !confirm('Se generará un enlace nuevo y el anterior dejará de funcionar. ¿Continuar?')
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const nuevo = await onIssue(v.id);
+      if (nuevo) await copy(nuevo);
+    } catch (e: any) {
+      alert(e?.message ?? 'No se pudo generar el enlace.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function revoke() {
+    if (!confirm(`¿Revocar el enlace de ${v.driverName}? Dejará de funcionar al instante.`)) return;
+    setBusy(true);
+    try {
+      await onRevoke(v.id);
+    } catch (e: any) {
+      alert(e?.message ?? 'No se pudo revocar el enlace.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const waText = url
+    ? `Hola ${v.driverName}, este es tu enlace para ver y marcar tus domicilios: ${url}`
+    : '';
+  const waPhone = (v.driverPhoneIntl ?? '').replace(/\D/g, '');
+
+  return (
+    <div className="mt-2 pt-2" style={{ borderTop: '1px dashed #e2e8f0' }}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11.5px] font-semibold" style={{ color: '#475569' }}>
+          🔗 Enlace del domiciliario
+        </span>
+        <span
+          className="text-[10.5px] font-bold px-2 py-0.5 rounded-full"
+          style={
+            active
+              ? { background: '#dcfce7', color: '#15803d' }
+              : { background: '#f1f5f9', color: '#64748b' }
+          }
+        >
+          {active ? `Activo desde ${desde(link?.issuedAt ?? null)}` : 'Sin enlace'}
+        </span>
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11.5px] font-semibold">
+        <button onClick={issue} disabled={busy} style={{ color: '#0ea5e9' }}>
+          {busy ? '…' : active ? 'Generar uno nuevo' : 'Generar enlace'}
+        </button>
+        {url && (
+          <button onClick={() => copy(url)} style={{ color: '#0ea5e9' }}>
+            {copied ? '¡Copiado!' : 'Copiar'}
+          </button>
+        )}
+        {url && waPhone && (
+          <a
+            href={`https://wa.me/${waPhone}?text=${encodeURIComponent(waText)}`}
+            target="_blank"
+            rel="noreferrer noopener"
+            style={{ color: '#15803d' }}
+          >
+            Enviar por WhatsApp
+          </a>
+        )}
+        {active && (
+          <button onClick={revoke} disabled={busy} style={{ color: '#b91c1c' }}>
+            Revocar
+          </button>
+        )}
+      </div>
+      {active && !url && (
+        <div className="mt-1 text-[11px]" style={{ color: '#a16207' }}>
+          Este enlace sigue funcionando, pero no se puede volver a mostrar. Genera uno nuevo
+          si necesitas enviarlo otra vez.
+        </div>
+      )}
+      {url && !waPhone && (
+        <div className="mt-1 text-[11px]" style={{ color: '#9aa4af' }}>
+          Agrega el teléfono del conductor para enviárselo por WhatsApp y avisarle cuando le
+          asignes un domicilio.
+        </div>
+      )}
+    </div>
+  );
+}
+
+const COMMISSION_STATUS: Record<Commission['status'], { label: string; bg: string; fg: string }> = {
+  PENDING: { label: 'Pendiente', bg: '#fef9c3', fg: '#a16207' },
+  PAID: { label: 'Pagada', bg: '#dcfce7', fg: '#15803d' },
+};
+
+/** Las comisiones fila por fila: con qué pedido y de qué negocio sale cada una. */
+function CommissionsSection() {
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<Commission[] | null>(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    if (!open || rows) return;
+    api<Commission[]>('/delivery-portal/commissions')
+      .then((r) => setRows(r ?? []))
+      .catch(() => setError(true));
+  }, [open, rows]);
+
+  return (
+    <section
+      className="mb-4 rounded-[14px] p-4"
+      style={{ background: 'white', border: '1px solid #e7e9ec' }}
+    >
+      <button onClick={() => setOpen((v) => !v)} className="w-full flex items-center justify-between">
+        <span className="font-bold text-[14px]" style={{ color: '#16241c' }}>
+          💵 Comisiones
+        </span>
+        <span style={{ color: '#9aa4af' }}>{open ? '▾' : '▸'}</span>
+      </button>
+      {open && (
+        <div className="mt-3">
+          {error && (
+            <div className="text-[12.5px]" style={{ color: '#b91c1c' }}>
+              No se pudieron cargar las comisiones.
+            </div>
+          )}
+          {!error && rows === null && (
+            <div className="text-[12.5px]" style={{ color: '#9aa4af' }}>
+              Cargando…
+            </div>
+          )}
+          {rows && rows.length === 0 && (
+            <div className="text-[12.5px]" style={{ color: '#9aa4af' }}>
+              Aún no tienes comisiones. Se generan al entregar cada domicilio.
+            </div>
+          )}
+          {rows && rows.length > 0 && (
+            <div className="space-y-1.5">
+              {rows.map((c) => {
+                const s = COMMISSION_STATUS[c.status];
+                return (
+                  <div
+                    key={c.id}
+                    className="flex items-center justify-between gap-2 rounded-[10px] px-3 py-2"
+                    style={{ background: '#f8fafc' }}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-semibold truncate" style={{ color: '#16241c' }}>
+                        {c.businessName ?? 'Negocio'} · #{c.orderCode ?? '—'}
+                      </div>
+                      <div className="text-[11px]" style={{ color: '#6b7785' }}>
+                        {desde(c.createdAt)}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[13px] font-bold" style={{ color: '#16241c' }}>
+                        ${c.amount.toFixed(2)}
+                      </span>
+                      <span
+                        className="text-[10.5px] font-bold px-2 py-0.5 rounded-full"
+                        style={{ background: s.bg, color: s.fg }}
+                      >
+                        {s.label}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

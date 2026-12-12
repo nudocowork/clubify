@@ -4,6 +4,7 @@ import { DeliveryAdminController } from './delivery-admin.controller';
 import { DeliveryPortalController } from './delivery-portal.controller';
 import { DeliveryBusinessController } from './delivery-business.controller';
 import { PublicDeliveriesController } from './public-deliveries.controller';
+import { RepartidorController } from './repartidor.controller';
 import { IntegrationsModule } from '../integrations/integrations.module';
 
 /**
@@ -19,6 +20,7 @@ import { IntegrationsModule } from '../integrations/integrations.module';
     DeliveryPortalController,
     DeliveryBusinessController,
     PublicDeliveriesController,
+    RepartidorController,
   ],
   exports: [DeliveryService],
 })
