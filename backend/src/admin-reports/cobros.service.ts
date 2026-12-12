@@ -39,6 +39,24 @@ import { SOLO_LO_COBRADO } from '../finance/categorias-de-ingreso';
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const num = (x: unknown) => (x == null ? 0 : Number(x));
 
+const MS_POR_SEMANA = 7 * 24 * 60 * 60 * 1000;
+/** 12 semanas: suficiente para ver una racha sin que la chispa se vuelva ruido. */
+const SEMANAS_DE_HISTORIAL = 12;
+
+/**
+ * Cambio porcentual de la última semana contra la anterior.
+ * Null cuando no hay base contra la que comparar (semana anterior en 0) o
+ * cuando la serie es demasiado corta: mejor no pintar delta que pintar uno
+ * que no significa nada.
+ */
+function deltaSemanal(serie: SemanaProcesados[]): number | null {
+  if (serie.length < 2) return null;
+  const actual = serie[serie.length - 1].amountUsd;
+  const previa = serie[serie.length - 2].amountUsd;
+  if (previa === 0) return null;
+  return round2(((actual - previa) / previa) * 100);
+}
+
 /**
  * Un negocio suspendido hace más de un mes ya es churn, no una cuenta por
  * cobrar: sale del bucket "No procesados" (Javier, 2026-12-04). Antes el panel
@@ -65,11 +83,34 @@ function suspensionOlvidada(ref: Date | null, now: Date): boolean {
 
 export type CobrosBucket = 'proximos' | 'procesados' | 'no-procesados' | 'canceladas';
 
+/** Un punto de la serie semanal: la ventana [semanaDesde, +7 días). */
+export interface SemanaProcesados {
+  semanaDesde: Date;
+  count: number;
+  amountUsd: number;
+}
+
 export interface CobrosSummary {
   proximos: { count: number; amountUsd: number };
   procesados: { count: number; amountUsd: number };
   noProcesados: { count: number; amountUsd: number };
   canceladas: { count: number; amountUsd: number };
+  /**
+   * Historial semanal de "Pagos procesados" para la sparkline de la tarjeta.
+   *
+   * Solo esta tarjeta lo tiene, y no por capricho: `procesados` sale de
+   * IncomeRecord, que son hechos con fecha, así que la semana 7 se puede
+   * recalcular hoy. Las otras tres se derivan del estado ACTUAL de los
+   * negocios (deriveRenewalState) — no hay forma de saber cuántos estaban
+   * "en gracia" hace siete semanas sin una tabla de snapshots que no existe.
+   * Inventarles una línea sería dibujar datos que nadie midió.
+   */
+  procesadosSerie: SemanaProcesados[];
+  /**
+   * Cambio de la última semana contra la anterior, en %. Null cuando la semana
+   * anterior fue 0: dividir por cero da "+∞ %", que no informa de nada.
+   */
+  procesadosDeltaPct: number | null;
   generatedAt: Date;
 }
 
@@ -222,6 +263,51 @@ export class CobrosService {
     } as const;
   }
 
+  /**
+   * Serie semanal del dinero realmente cobrado, de la más antigua a la más
+   * reciente. El último punto cubre [now-7d, now), que es exactamente la
+   * ventana que muestra la tarjeta: así la chispa termina en la cifra grande
+   * en vez de contar otra historia.
+   *
+   * Se agrupa en memoria y no con SQL crudo a propósito: son 12 semanas de
+   * ingresos (decenas de filas, con índice por [whiteLabelId, saleDate]), y
+   * un date_trunc nos ataría a Postgres y a su zona horaria.
+   */
+  async serieProcesados(
+    wlId: string | null,
+    now: Date,
+    semanas = SEMANAS_DE_HISTORIAL,
+  ): Promise<SemanaProcesados[]> {
+    const desde = new Date(now.getTime() - semanas * MS_POR_SEMANA);
+
+    const filas = await this.prisma.incomeRecord.findMany({
+      where: {
+        ...SOLO_LO_COBRADO,
+        saleDate: { gte: desde },
+        ...(wlId ? { whiteLabelId: wlId } : {}),
+      },
+      select: { saleDate: true, grossUsd: true },
+    });
+
+    const buckets: SemanaProcesados[] = Array.from({ length: semanas }, (_, i) => ({
+      semanaDesde: new Date(desde.getTime() + i * MS_POR_SEMANA),
+      count: 0,
+      amountUsd: 0,
+    }));
+
+    for (const f of filas) {
+      const i = Math.floor((f.saleDate.getTime() - desde.getTime()) / MS_POR_SEMANA);
+      // Un ingreso fechado justo en `now` (o con reloj adelantado) cae en el
+      // índice `semanas`, fuera del array: lo acercamos al último bucket en vez
+      // de perderlo, que es dinero cobrado de verdad.
+      const b = buckets[Math.min(Math.max(i, 0), semanas - 1)];
+      b.count++;
+      b.amountUsd += num(f.grossUsd);
+    }
+
+    return buckets.map((b) => ({ ...b, amountUsd: round2(b.amountUsd) }));
+  }
+
   // ── Resumen (las 3 tarjetas) ───────────────────────────────────────────────
   async summary(wlId: string | null, now: Date): Promise<CobrosSummary> {
     const graceDays = await this.graceDays();
@@ -229,7 +315,7 @@ export class CobrosService {
     const canonical = await this.canonicalPrices();
     const since7 = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-    const [tenants, groups, income] = await Promise.all([
+    const [tenants, groups, income, procesadosSerie] = await Promise.all([
       this.prisma.tenant.findMany({
         where: this.tenantWhere(wlId),
         select: this.tenantSelect(),
@@ -253,6 +339,7 @@ export class CobrosService {
         _count: { _all: true },
         _sum: { grossUsd: true },
       }),
+      this.serieProcesados(wlId, now),
     ]);
 
     let proxCount = 0;
@@ -312,6 +399,8 @@ export class CobrosService {
       },
       noProcesados: { count: failCount, amountUsd: round2(failAmt) },
       canceladas: { count: cancCount, amountUsd: round2(cancAmt) },
+      procesadosSerie,
+      procesadosDeltaPct: deltaSemanal(procesadosSerie),
       generatedAt: now,
     };
   }

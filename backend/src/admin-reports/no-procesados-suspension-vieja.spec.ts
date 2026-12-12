@@ -59,7 +59,12 @@ function prismaFalso(negocios: any[]) {
     },
     tenant: { findMany: async ({ where }: any = {}) => negocios.filter((t) => cumpleWhere(t, where)) },
     businessGroup: { findMany: async () => [] },
-    incomeRecord: { aggregate: async () => ({ _count: { _all: 0 }, _sum: { grossUsd: 0 } }) },
+    incomeRecord: {
+      aggregate: async () => ({ _count: { _all: 0 }, _sum: { grossUsd: 0 } }),
+      // Lo lee `serieProcesados` para la chispa de la tarjeta. Estos casos no
+      // miran el histórico, así que basta con que no haya ingresos.
+      findMany: async () => [],
+    },
   } as any;
 }
 

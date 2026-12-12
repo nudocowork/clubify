@@ -8,6 +8,50 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-12 (214) — Tarjetas de cobros: tendencia real y el estado deja de ser solo color
+
+**Commiteado y empujado, SIN desplegar.** Sin migración: no toca el esquema.
+
+- **Qué se ve distinto** en las 4 tarjetas de cobros del dashboard (`PremiumDashboard`):
+  la cifra va en **tinta**, no en rojo/verde; el emoji 🔵🟢🔴⚫ se cambia por una
+  **píldora con icono + palabra** («Al día», «Requiere acción», «Programado»,
+  «Sin cobro»); y se quita el «Ver detalle →» repetido cuatro veces — la tarjeta
+  entera ya era un botón, ahora con foco visible y `title`.
+- **Por qué, y no es gusto:** el verde y el rojo que usábamos quedan a **ΔE 5,0
+  bajo deuteranopía** (medido, el piso es 8). Para ~1 de cada 12 hombres
+  «Pagos procesados» y «Pagos no procesados» eran del mismo color, y el emoji
+  repetía ese mismo canal sin añadir ninguno. La píldora se lee sin distinguir
+  tonos. Los colores que quedan son tokens del proyecto (`ok`/`bad`/`line2`).
+- **Chispa de 12 semanas y delta contra la semana anterior**, pero **solo en
+  «Pagos procesados»**: esa tarjeta sale de `IncomeRecord`, que son hechos con
+  fecha y se pueden recalcular hoy. Las otras tres se derivan del estado ACTUAL
+  de los negocios (`deriveRenewalState`) — **no hay forma de saber cuántos
+  estaban «en gracia» hace siete semanas** sin una tabla de snapshots que no
+  existe. Dibujarles una línea sería inventar datos. Si se quiere histórico en
+  esas tres, hay que empezar a guardar el corte semanal; tarda 12 semanas en
+  servir de algo.
+- **Backend:** `CobrosService.serieProcesados()` agrupa en memoria (12 semanas,
+  índice `[whiteLabelId, saleDate]`; no se usa `date_trunc` para no atarnos a
+  Postgres ni a su zona horaria). `summary()` devuelve además `procesadosSerie`
+  y `procesadosDeltaPct` — **aditivo**, nada de lo que ya consumía el payload
+  cambia. El delta es `null` si la semana anterior fue 0 (dividir por cero no
+  informa de nada).
+- **Frontend:** `Sparkline.tsx` nuevo, SVG inline. A propósito **no** usa
+  Recharts: `MiniLineChart` monta un `ResponsiveContainer` con ejes y tooltip, y
+  para una marca de 96×28 px eso es medir el contenedor en cada render.
+- **Ojo al tocar `CobrosService`:** `summary()` ahora llama a
+  `incomeRecord.findMany`. Los specs que lo mockean necesitan esa función además
+  de `aggregate` (rompió 2 specs existentes; arreglado en el mismo commit).
+- **Tests:** `serie-procesados.spec.ts` (6). Suite de `admin-reports`, `email` e
+  `integrations`: 187/187.
+- **Pendiente:** desplegar backend y luego frontend
+  (`node scripts/desplegar.cjs backend` → `frontend`). **El frontend solo
+  dibuja la chispa si el backend ya manda `procesadosSerie`**; si va primero el
+  frontend no se rompe nada, simplemente no sale la línea.
+- **No verificado en la app real:** se comprobó con tipos, lint y tests, pero no
+  llegué a levantar el dashboard con datos de verdad. Merece un vistazo antes de
+  desplegar.
+
 ## 2026-12-05 (213) — Sync del Onboarding: estilo de franja y horario fila a fila
 
 **Commiteado y empujado, SIN desplegar.** Sin migración. Lo pidió el equipo del Onboarding.

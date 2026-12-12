@@ -27,6 +27,7 @@ import {
 } from 'recharts';
 import { api } from '@/lib/api';
 import { MiniLineChart } from './MiniLineChart';
+import { Sparkline } from './Sparkline';
 import { EmptyState } from './EmptyState';
 import { usd, fmtDate } from './shared';
 
@@ -106,6 +107,9 @@ type DashboardResp = {
     procesados: { count: number; amountUsd: number };
     noProcesados: { count: number; amountUsd: number };
     canceladas?: { count: number; amountUsd: number };
+    /** Historial semanal del dinero cobrado — solo lo tiene "procesados". */
+    procesadosSerie?: Array<{ semanaDesde: string; count: number; amountUsd: number }>;
+    procesadosDeltaPct?: number | null;
     generatedAt: string;
   };
   monthlySeries: Array<{
@@ -589,32 +593,30 @@ export function PremiumDashboard() {
           las canceladas van al lado de los no procesados, no debajo. */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         <CobroCard
-          color="blue"
-          icon="🔵"
+          estado="neutro"
           label="Próximos cobros"
           value={money(data.cobros?.proximos.amountUsd ?? 0)}
           sub={`${data.cobros?.proximos.count ?? 0} cobros · próximos 7 días`}
           onClick={() => setCobrosBucket('proximos')}
         />
         <CobroCard
-          color="green"
-          icon="🟢"
+          estado="ok"
           label="Pagos procesados"
           value={money(data.cobros?.procesados.amountUsd ?? 0)}
           sub={`${data.cobros?.procesados.count ?? 0} pagos · últimos 7 días`}
+          spark={data.cobros?.procesadosSerie?.map((s) => s.amountUsd)}
+          deltaPct={data.cobros?.procesadosDeltaPct ?? null}
           onClick={() => setCobrosBucket('procesados')}
         />
         <CobroCard
-          color="red"
-          icon="🔴"
+          estado={(data.cobros?.noProcesados.count ?? 0) > 0 ? 'atencion' : 'ok'}
           label="Pagos no procesados"
           value={money(data.cobros?.noProcesados.amountUsd ?? 0)}
           sub={`${data.cobros?.noProcesados.count ?? 0} · fallidos o vencidos`}
           onClick={() => setCobrosBucket('no-procesados')}
         />
         <CobroCard
-          color="slate"
-          icon="⚫"
+          estado="cerrado"
           label="Suscripciones canceladas"
           value={money(data.cobros?.canceladas?.amountUsd ?? 0)}
           sub={`${data.cobros?.canceladas?.count ?? 0} · ya no se les cobra`}
@@ -825,50 +827,173 @@ function totalClients(data: DashboardResp) {
 }
 
 // Fase 5 — tarjeta de cobros clickeable (🔴🟢🟡).
+/**
+ * Estado de una tarjeta de cobros. La palabra es parte del dato, no un
+ * adorno: ver más abajo por qué el color no puede ir solo.
+ */
+type CobroEstado = 'ok' | 'atencion' | 'neutro' | 'cerrado';
+
+const COBRO_ESTADO: Record<
+  CobroEstado,
+  { chip: string; borde: string; acento: string; palabra: string }
+> = {
+  ok: {
+    chip: 'bg-ok-soft text-ok-ink',
+    borde: 'border-t-emerald-500',
+    acento: '#15803D',
+    palabra: 'Al día',
+  },
+  atencion: {
+    chip: 'bg-bad-soft text-bad-ink',
+    borde: 'border-t-red-500',
+    acento: '#DC2626',
+    palabra: 'Requiere acción',
+  },
+  neutro: {
+    chip: 'bg-line2 text-mute',
+    borde: 'border-t-blue-500',
+    acento: '#9CA3AF',
+    palabra: 'Programado',
+  },
+  cerrado: {
+    chip: 'bg-line2 text-mute',
+    borde: 'border-t-slate-500',
+    acento: '#9CA3AF',
+    palabra: 'Sin cobro',
+  },
+};
+
+/** El icono es el segundo canal del estado, no decoración. Ver CobroCard. */
+function IconoEstado({ estado }: { estado: CobroEstado }) {
+  const base = { width: 11, height: 11, viewBox: '0 0 12 12', fill: 'none' as const };
+  if (estado === 'ok') {
+    return (
+      <svg {...base} aria-hidden>
+        <path
+          d="M2.2 6.3 4.8 8.9 9.8 3.4"
+          stroke="currentColor"
+          strokeWidth={1.6}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (estado === 'atencion') {
+    return (
+      <svg {...base} aria-hidden>
+        <path
+          d="M6 1.2 11.2 10.4H.8L6 1.2Z"
+          stroke="currentColor"
+          strokeWidth={1.3}
+          strokeLinejoin="round"
+        />
+        <path d="M6 4.6v2.6" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" />
+        <circle cx="6" cy="8.8" r="0.75" fill="currentColor" />
+      </svg>
+    );
+  }
+  if (estado === 'cerrado') {
+    return (
+      <svg {...base} aria-hidden>
+        <circle cx="6" cy="6" r="4.4" stroke="currentColor" strokeWidth={1.3} />
+        <path d="M3.4 3.4 8.6 8.6" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...base} aria-hidden>
+      <circle cx="6" cy="6" r="4.4" stroke="currentColor" strokeWidth={1.3} />
+      <path d="M6 3.6V6l1.7 1.1" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/**
+ * Tarjeta de cobros — tira compacta con tendencia.
+ *
+ * Tres decisiones que no son de estilo:
+ *
+ * 1. **La cifra va en tinta, no en rojo/verde.** El verde y el rojo que
+ *    usábamos quedan a ΔE 5,0 bajo deuteranopía: para ~1 de cada 12 hombres
+ *    "Pagos procesados" y "Pagos no procesados" eran del mismo color, y el
+ *    emoji 🟢/🔴 repetía ese mismo canal sin añadir ninguno. El estado lo
+ *    lleva ahora una píldora con icono + palabra, que se lee sin distinguir
+ *    tonos.
+ *
+ * 2. **La chispa solo aparece donde hay histórico real** (`spark`), que hoy es
+ *    únicamente "Pagos procesados". Las otras tres se derivan del estado
+ *    actual de los negocios y nadie guardó cómo estaban hace siete semanas.
+ *
+ * 3. **Sin "Ver detalle →".** La tarjeta entera es un botón; repetir el enlace
+ *    cuatro veces gastaba una línea por tarjeta sin añadir nada. El `title` y
+ *    el foco visible mantienen la pista de que se puede pulsar.
+ */
 function CobroCard({
-  color,
-  icon,
+  estado,
   label,
   value,
   sub,
+  spark,
+  deltaPct,
   onClick,
 }: {
-  color: 'red' | 'green' | 'amber' | 'blue' | 'slate';
-  icon: string;
+  estado: CobroEstado;
   label: string;
   value: string;
   sub: string;
+  spark?: number[];
+  deltaPct?: number | null;
   onClick: () => void;
 }) {
-  const border = {
-    red: 'border-t-red-500',
-    green: 'border-t-emerald-500',
-    amber: 'border-t-amber-500',
-    blue: 'border-t-blue-500',
-    slate: 'border-t-slate-500',
-  }[color];
-  const text = {
-    red: 'text-red-600',
-    green: 'text-emerald-600',
-    amber: 'text-amber-600',
-    blue: 'text-blue-600',
-    slate: 'text-slate-600',
-  }[color];
+  const e = COBRO_ESTADO[estado];
   return (
     <button
       onClick={onClick}
-      className={`text-left rounded-2xl backdrop-blur bg-white/80 border border-white/60 border-t-[3px] ${border} shadow-md2 p-4 transition hover:-translate-y-0.5`}
+      title={`Ver el detalle de ${label.toLowerCase()}`}
+      className={`text-left rounded-2xl backdrop-blur bg-white/80 border border-white/60 border-t-[3px] ${e.borde} shadow-md2 p-4 transition hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-info`}
     >
-      <div className="flex items-start justify-between">
+      <div className="flex items-start justify-between gap-2">
         <div className="text-[10px] uppercase tracking-wider text-mute font-semibold">
           {label}
         </div>
-        <span className="text-lg">{icon}</span>
+        <span
+          className={`inline-flex items-center gap-1 shrink-0 px-2 py-0.5 rounded-pill text-[10px] font-semibold ${e.chip}`}
+        >
+          <IconoEstado estado={estado} />
+          {e.palabra}
+        </span>
       </div>
-      <div className={`text-2xl font-bold mt-1 ${text}`}>{value}</div>
-      <div className="text-[11px] text-mute mt-0.5">{sub}</div>
-      <div className={`text-[11px] font-semibold mt-2 ${text}`}>Ver detalle →</div>
+
+      <div className="flex items-end justify-between gap-2 mt-1">
+        <span className="text-2xl font-bold text-ink">{value}</span>
+        {spark && spark.length > 1 ? (
+          <Sparkline data={spark} accent={e.acento} ariaLabel={`Tendencia de ${label}`} />
+        ) : null}
+      </div>
+
+      <div className="flex items-baseline justify-between gap-2 mt-0.5">
+        <span className="text-[11px] text-mute">{sub}</span>
+        {deltaPct != null ? <DeltaSemanal pct={deltaPct} /> : null}
+      </div>
     </button>
+  );
+}
+
+/**
+ * Cambio contra la semana anterior. Aquí subir SÍ es bueno (es dinero que
+ * entró), así que el color se puede usar — pero siempre con la flecha, que es
+ * lo que se lee sin distinguir tonos.
+ */
+function DeltaSemanal({ pct }: { pct: number }) {
+  const r = Math.round(pct);
+  const flecha = r > 0 ? '▲' : r < 0 ? '▼' : '·';
+  const cls = r > 0 ? 'text-ok' : r < 0 ? 'text-bad' : 'text-mute';
+  return (
+    <span className={`shrink-0 whitespace-nowrap text-[11px] font-semibold ${cls}`}>
+      <span aria-hidden>{flecha}</span> {r > 0 ? '+' : ''}
+      {r} % sem. ant.
+    </span>
   );
 }
 
