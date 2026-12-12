@@ -36,7 +36,7 @@ const ALL_FEATURE_KEYS = [
 ] as const;
 // Contacto default de Clubify (solo si el negocio NO es de una marca blanca).
 const CLUBIFY_SUPPORT_WA = '573167689240';
-const CLUBIFY_SUPPORT_EMAIL = 'hola@soyclubify.com';
+const CLUBIFY_SUPPORT_EMAIL = 'soyclubify@gmail.com';
 
 type Status = {
   status: 'TRIAL' | 'ACTIVE' | 'PAST_DUE' | 'SUSPENDED' | 'EXPIRED' | 'CANCELED';
