@@ -8,6 +8,45 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-12 — Apps: auditoría de tiendas, compras ocultas en Android y página para eliminar la cuenta
+
+**Estado real (revisado el 12-dic en las consolas):**
+
+- **App Store:** la 1.0 sigue rechazada desde el envío del 4-sep (ITMS-91061,
+  ver entrada del 2026-09-13). La build 3 está subida pero **nunca se
+  reenvió**. Además hay un contrato nuevo del Developer Program pendiente:
+  hasta que el titular lo acepte no se puede enviar nada.
+- **La URL de privacidad de las dos fichas daba 404.** `soyclubify.com/legal`
+  no existe; la política está en `/legal/privacy`. Hay que cambiarla también en
+  App Store Connect, no solo en los docs.
+- **Play Console:** la cuenta es personal (la misma de Conecta) y Clubify
+  todavía no está creada. Firebase tiene el proyecto `clubify-eea5f`, sin la app
+  Android registrada.
+
+**Hecho:**
+
+- `hidesPurchases()` / `useHidesPurchases()` ocultan las compras en **las dos**
+  apps, no solo en iOS. El comentario anterior decía que Google permite pagos
+  externos a herramientas B2B, y es al revés: Play Billing nombra el software de
+  productividad para empresas. Cubre las 7 pantallas que ya usaban el hook.
+  `/admin` (solo SUPER_ADMIN/MARKETING) y `/cuponera/unirse` (compra del
+  cliente final) no lo usan, y está bien así.
+- Página pública `/legal/eliminar-cuenta`: Google la exige en Seguridad de los
+  datos aunque las cuentas se creen fuera de la app. Se enlaza desde
+  `/legal/privacy`.
+- `docs/GOOGLE-PLAY.md` (ficha de Play) e icono y gráfico en
+  `mobile/resources/play/`, que estaban sin subir desde septiembre.
+
+### Pendiente
+
+- [ ] Dueño: aceptar el contrato de Apple, corregir la URL de privacidad en App
+      Store Connect y reenviar la 1.0 con la build 3.
+- [ ] Capacitor 8 / API 36 (Conecta ya está en 8.5.3 y sirve de modelo).
+      Después de que Apple apruebe, porque también cambia iOS.
+- [ ] Registrar la app Android en Firebase y programar el envío por FCM v1.
+- [ ] Java, Android Studio y Node 22 en la Mac que compile; llave de firma,
+      `.aab`, capturas de Android y prueba cerrada de 12 testers × 14 días.
+
 ## 2026-12-11 (242) — Nudo Session abre el POS de ejemplo, sin asistente de alta
 
 **Qué:** en Nudo Session → Facturación salía el asistente de alta del POS (8
