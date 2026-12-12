@@ -8,6 +8,15 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-12 (243) — Revisión diaria: los 3 «inconsistencia de monto», revisados otra vez; avisado a Javi y Sara
+
+Solo lectura (`scripts/diag-revision-2026-12-10.cjs` + consulta de webhooks). En la base no se cambió nada. SMS desde Clubify Oficial, sin prefijo de switch: Javi `read`, Sara `delivered`.
+
+- **Alaska y TABÚ:** sin cambios desde la 236. Alaska: 15 USD PENDIENTE que deberían ser 7,50 (sale en el corte del 15). TABÚ: 7,50 pagados de más a TAFMPWK5. Falta que Javi confirme que `lbzv79oc` = 75 USD.
+- **La burguesía, corrección a la 236:** los dos cobros Hotmart del 5-dic NO son duplicados. Son la recurrencia 3 (noviembre atrasado) y la 4 (diciembre) de `L5OJ250G`. Como noviembre ya se había pagado por transferencia el 27-nov, el pago de más es **uno**, no dos.
+- **Nuevo:** el 12-dic Hotmart intentó cobrar una SEGUNDA suscripción del mismo comprador: `64HC3UIM`, «Plan Trimestral 150 USD», 549.095 COP, `PURCHASE_DELAYED`, recurrencia 3. Va a reintentar. Se pidió a Sara cancelarla en Hotmart.
+- **Monto de los cobros Hotmart:** la oferta sigue siendo `vkfveas1` (unos 164.000 COP, el mensual de 50). En Contabilidad quedaron en 68 porque el 2-dic el precio subió a 68. La comisión del 5-dic está en 3,40 y la del 27-nov en 2,50: están al revés de lo que corresponde. Pendiente que Javi decida si 68 aplica solo a la transferencia.
+
 ## 2026-12-11 (242) — Nudo Session abre el POS de ejemplo, sin asistente de alta
 
 **Qué:** en Nudo Session → Facturación salía el asistente de alta del POS (8
