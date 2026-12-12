@@ -33,8 +33,8 @@ const CLUBIFY: LegalBrand = {
   operator: 'Nudo Creativo',
   domain: 'soyclubify.com',
   paymentProvider: 'Hotmart',
-  contactEmail: 'hola@soyclubify.com',
-  privacyEmail: 'privacidad@soyclubify.com',
+  contactEmail: 'jhonarias888@gmail.com',
+  privacyEmail: 'jhonarias888@gmail.com',
   logoUrl: null,
   whatsapp: null,
 };

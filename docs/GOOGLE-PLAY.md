@@ -32,7 +32,7 @@ al final de cada texto, lo que ocupa. La ficha de Apple está en
 | App o juego | App |
 | Gratis o de pago | Gratis |
 | Categoría | Empresa |
-| Correo de contacto | hola@soyclubify.com |
+| Correo de contacto | jhonarias888@gmail.com (soyclubify.com no tiene correo: ninguna dirección @soyclubify.com recibe) |
 | Sitio web | https://soyclubify.com |
 | Política de privacidad | https://soyclubify.com/legal/privacy |
 
