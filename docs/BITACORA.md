@@ -8,6 +8,22 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-12 (246) — TABÚ: ajuste de −7,50 a TAFMPWK5 y La burguesía «paga por fuera» (SCRIPTS LISTOS, SIN APLICAR)
+
+Sara aprobó:
+- descontarle a Nicolás (TAFMPWK5) los 7,50 de más de TABÚ (HP1803643937, oferta `lbzv79oc` = 75 USD, comisión pagada 15 sobre 150 en el corte del 5-dic);
+- el plan de La burguesía.
+
+`scripts/tabu-ajuste-y-burguesia-por-fuera-2026-12.cjs`, en modo mirar verificado en prod:
+- crea un ADJUSTMENT −7,50 PENDING (clave `AJUSTE-HP1803643937-<comisión>`, sin `externalTxId` a propósito) y deja una nota en la comisión pagada;
+- marca La burguesía con `manualPayment=true` para que cancelar `L5OJ250G` no la suspenda (ver 245).
+
+`--aplicar` lo bloqueó el modo auto. Hay que correrlo a mano, junto con `scripts/burguesia-comisiones-2026-12.cjs --aplicar`.
+
+Con el ajuste, el corte del 15 de TAFMPWK5 baja de 143,50 a 136. El total proyectado baja de 233,50 a **226**.
+
+Causa raíz (comisión sobre 150 con una oferta de descuento): un subagente la está arreglando para que la base de la comisión salga de la misma regla que Contabilidad.
+
 ## 2026-12-12 (245) — Comisiones: el desbloqueo pasa a las 9:00 de Bogotá (SIN DESPLEGAR) + plan seguro para La burguesía
 
 **Desbloqueo a las 9 am (pedido de Sara).** Antes, `promotePendingToApproved` soltaba solo `availableAt <= ahora` a medianoche y a las 22:00. En el corte del 15-dic, 4 comisiones con `availableAt` el 15 entre 8:40 y 12:20 (58,50 USD) entraban al corte hacia las 22-23 h, y de día el corte se veía corto.
