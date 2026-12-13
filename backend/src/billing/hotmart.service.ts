@@ -64,6 +64,7 @@ import { esPruebaGratisHotmart } from './prueba-gratis-hotmart';
 import { esCambioDePlanHotmart } from './cambio-de-plan-hotmart';
 import { ingresoDelPagoConAbono } from './abono-hotmart';
 import { precioDelCobroConDescuento, usdDelCobro } from './oferta-con-descuento';
+import { esCobroYaVisto } from './cobro-ya-visto';
 import { vigilarBaseContraContabilidad } from '../referrals/base-contra-contabilidad';
 import {
   CLAVE_OFERTAS_ADICIONALES,
@@ -2124,9 +2125,14 @@ export class HotmartService {
     // mandaban "Pago recibido" DOS veces. Si esta transacción ya es la que el
     // tenant tiene guardada, es un re-aviso del mismo pago: reactivamos igual
     // (idempotente) pero NO reenviamos el SMS. Una renovación real trae otro
-    // transaction → sí notifica.
-    const alreadyConfirmedTx =
-      !!transactionId && transactionId === tenant.hotmartTransactionId;
+    // transaction → sí notifica. Ojo: la guardada es la del ÚLTIMO cobro; con
+    // dos cobros seguidos el COMPLETE del primero no coincide, por eso
+    // `esCobroYaVisto` también mira si la transacción ya está en Contabilidad.
+    const alreadyConfirmedTx = await esCobroYaVisto(
+      this.prisma,
+      transactionId,
+      tenant.hotmartTransactionId,
+    );
     // E (2026-06-12): Hotmart es la fuente oficial de fechas. Si
     // date_next_charge NO viene en una RENOVACIÓN, NO inventamos +30
     // días — preservamos currentPeriodEnd existente. Antes el +30 local

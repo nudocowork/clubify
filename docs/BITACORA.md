@@ -8,6 +8,33 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-13 (249) — Falso «Pago procesado (renovación)» de La burguesía: el cierre de garantía se tomaba por pago nuevo (SIN DESPLEGAR)
+
+**Qué pasó (13-dic, 03:26 Bogotá).** Llegó el `PURCHASE_COMPLETE` de
+HP4277799058, que es Hotmart cerrando la garantía de un cobro del 5-dic, no un
+pago nuevo. El negocio tenía guardada HP1459528689 (el segundo cobro de ese día,
+ya reembolsado). Como solo se comparaba con la transacción guardada, el sistema
+lo tomó por una renovación y mandó:
+
+- «✅ Pago procesado (renovación)» al equipo (3 SMS).
+- Al **dueño**, el SMS «Pago de la burguesia recibido. Próximo cobro: 5 de ene»
+  y el correo `email_payment_confirmed`.
+
+Sara había pedido que al cliente no se le avisara nada.
+
+**Lo que NO pasó:** no hubo ingreso nuevo (misma tx, dedup), no se creó
+comisión (la de HP4277799058 sigue REJECTED) y `canceledAt` ya estaba en null.
+
+**Arreglo.** `billing/cobro-ya-visto.ts` → `esCobroYaVisto`: además de la
+transacción guardada, mira si la transacción ya tiene ingreso HOTMART en
+Contabilidad. Pasa con cualquier negocio que pague dos veces seguidas
+(Konys/MOTILART en noviembre). Spec `cobro-ya-visto.spec.ts` (6). `src/billing`:
+450 tests OK, tsc OK.
+
+**Para Sara:** HP4277799058 ya está COMPLETED en Hotmart (se cerró la garantía),
+así que el reembolso de ese cobro hay que verificarlo en Hotmart; puede que ya
+no lo deje hacer como reembolso normal.
+
 ## 2026-12-12 (248) — Domicilios Fase 1: app del domiciliario por enlace personal (SIN DESPLEGAR, migración ANTES)
 
 Pedido en el chat: terminar el portal de domicilios y hacer una app para el domiciliario. Hecho por un subagente y revisado.
