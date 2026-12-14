@@ -1381,7 +1381,7 @@ function EditCardModal({
                 <input
                   type="number"
                   min={0}
-                  step={1000}
+                  step="any"
                   placeholder={t('minAmountPlaceholder')}
                   className="input max-w-[200px]"
                   value={form.minAmountPerStamp ?? ''}
@@ -1589,7 +1589,7 @@ function EditCardModal({
                 <input
                   type="number"
                   min={0}
-                  step={1000}
+                  step="any"
                   className="input"
                   placeholder={tn('cashbackNoMinPlaceholder')}
                   value={form.cashbackMinPurchase ?? ''}

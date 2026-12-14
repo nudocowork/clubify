@@ -995,7 +995,7 @@ function Step3Configure({
                 type="number"
                 className="input"
                 min={0}
-                step={1000}
+                step="any"
                 placeholder={t('cashbackNoMinPlaceholder')}
                 value={form.cashbackMinPurchase ? form.cashbackMinPurchase : ''}
                 onChange={(e) => {
@@ -1068,7 +1068,7 @@ function Step3Configure({
               type="number"
               className="input"
               min={0}
-              step={1000}
+              step="any"
               placeholder={t('noMinPlaceholder')}
               value={form.minAmountPerStamp ?? ''}
               onChange={(e) => {

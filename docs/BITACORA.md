@@ -8,6 +8,29 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-14 (254) — Tarjetas: el monto mínimo ya acepta cualquier valor (Burra Burger, pesos mexicanos) (SIN DESPLEGAR)
+
+**Pedido** (PDF «MODIFICACIONES CLIENTES (15)»): Burra Burger trabaja en pesos
+mexicanos. Al poner 200 en el monto mínimo de compra por sello, el navegador lo
+rechazaba con «Ingresa un valor válido», y por eso tampoco se podía guardar el
+cambio a vencimiento ilimitado.
+
+**Causa:** el campo tenía `step={1000}`, pensado para pesos colombianos. Solo
+aceptaba múltiplos de 1.000.
+
+**Arreglo:** `step="any"` en cuatro campos de dinero:
+- Monto mínimo por sello y compra mínima de cashback, en `cards/new` y en
+  `cards/[id]`.
+
+El backend no tenía ese límite.
+
+**Lo que no se tocó:** los deslizadores de `EstiloDeLaFranja`. Son solo la vista
+previa.
+
+**Pendiente aparte:** Samuel sigue sin poder subir los pop-ups en Safari, aunque
+el arreglo del recortador (4636d2a7) ya está en producción. Hace falta ver qué
+mensaje le sale.
+
 ## 2026-12-14 (253) — Re-auditoría del corte del 15-dic: todo cuadra; decisión pendiente de Sara sobre HP4277799058
 
 Lectura de solo consulta en producción (backend en 9667952).
