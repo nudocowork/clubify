@@ -8,6 +8,46 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-14 (253) — Re-auditoría del corte del 15-dic: todo cuadra; decisión pendiente de Sara sobre HP4277799058
+
+Lectura de solo consulta en producción (backend en 9667952).
+
+**Contabilidad del 16 al 30 de noviembre:** 18 ingresos, 1.994,84 USD.
+- Incluye el grupo Aldehir, HP1160698171, que tiene `tenantId` null.
+- No hay reembolsos con comisión viva.
+
+**Ya resuelto y verificado:**
+- Alaska `487eef8e`: 7,50 sobre 75.
+- TABÚ: ajuste `60d6ec34` de −7,50.
+- Desbloqueo de las 9:00: 0 comisiones PENDING vencidas.
+- `CORTE-2026-11-30`: CLOSED el 14-dic.
+- Konys: adicionales alineados (cono 16.000 ×19, michelar 6.900 ×5, limonada 2.000).
+- Falso «pago procesado»: arreglo desplegado.
+
+**La burguesía:**
+- Suscripciones 64HC3UIM y L5OJ250G canceladas.
+- Sigue ACTIVE con `manualPayment`.
+- HP1459528689 está REEMBOLSADO.
+- HP4277799058 no se pudo reembolsar: Hotmart cerró la garantía el 13-dic a las 03:26 Bogotá. Su ingreso sigue PAGADO y su comisión `d13b81af` (3,40) sigue REJECTED.
+- **Decisión pendiente de Sara:** reactivar esa comisión para el corte del 30-dic o pedir el reembolso directo a Hotmart.
+
+**Proyección del corte del 15-dic:** 226 USD.
+
+| Código | USD |
+|---|---|
+| TAFMPWK5 | 136 |
+| JTK24H9Z | 30 |
+| 5KUW7Z2B | 30 |
+| N3CKQGBD | 12,5 |
+| 2UVNEPTM | 7,5 |
+| 38454GNM | 7,5 |
+| XYAQE6XH | 2,5 |
+
+- BGXM2QWQ (TeamClosers) queda en 0: +3,40 − 7,50 de Protein, y pasan −4,10 al siguiente corte.
+- Aparte va el EQUIPO de Sara (MJUBQ8H8): 30,48 sobre 1.524 USD. Crece hasta el 15.
+
+Sara recibió el resumen por SMS y lo leyó.
+
 ## 2026-12-14 (252) — Alta manual de negocio: ahora pide el país (SIN DESPLEGAR, backend y frontend JUNTOS)
 
 **Pedido** (PDF «Software Clubify (25)»): el formulario de Master Admin para crear
