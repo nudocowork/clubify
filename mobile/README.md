@@ -15,7 +15,7 @@ justo para eso: sus dependencias no entran al bundle del panel.
 | | |
 |---|---|
 | Proyecto Capacitor + config | ✅ |
-| Proyecto Android (`android/`) | ✅ generado, sin compilar |
+| Proyecto Android (`android/`) | ✅ Capacitor 8 / API 36, compila y firma (2026-12-14) |
 | Proyecto iOS (`ios/`) | ✅ pods instalados, compila (verificado en simulador) |
 | Lanzador por rol (`/hub` en el panel) | ✅ desplegable |
 | Escáner nativo, push, biometría | ⛔ pendiente (fase 3) |
@@ -89,43 +89,33 @@ ficha qué datos se recogen (cámara, notificaciones, cuenta).
 
 ---
 
-## Parche de MLKit (ITMS-91061 — manifiesto de privacidad)
+## Capacitor 8 (desde el 2026-12-14)
 
-`patches/@capacitor-mlkit+barcode-scanning+6.2.0.patch` sube el pin de MLKit de
-`5.0.0` a `6.0.0` en el podspec del plugin. **No es cosmético: sin él Apple
-rechaza el binario.**
+El shell está en **Capacitor 8 / API 36**, que es lo que Google Play exige a las
+apps nuevas desde el 2026-08-31. Para compilar hace falta **Node 22+ y Java 21**.
 
-La cadena era:
+- El parche de MLKit (`patches/`) se borró. El plugin 8.x ya pide GoogleMLKit
+  8.0.0, que trae GoogleToolboxForMac 4.2.1 con su manifiesto de privacidad
+  (ITMS-91061). Compruébalo tras `pod install`:
+  `grep "GoogleToolboxForMac/Logger (" ios/App/Podfile.lock` debe decir 4.2.1.
+- iOS ahora arranca con `SceneDelegate.swift` (lo exige Capacitor 8). El
+  reenvío de APNs sigue en `AppDelegate.swift`.
 
-```
-@capacitor-mlkit/barcode-scanning 6.2.0
-  └─ GoogleMLKit/BarcodeScanning 5.0.0   (pin exacto en el podspec)
-       └─ MLKitCommon 10.0.0
-            └─ GoogleToolboxForMac ~> 2.1  →  2.3.2  ← SIN PrivacyInfo.xcprivacy
-```
+## Android: firma y compilación
 
-GoogleToolboxForMac está en la lista de SDKs de terceros que Apple obliga a
-llevar manifiesto de privacidad, y no lo incluyó hasta la **4.2.1**. La 2.x
-nunca lo va a tener. `MLKitCommon 11.0.0` es la primera versión que exige
-`GoogleToolboxForMac >= 4.2.1`, y llega vía `GoogleMLKit 6.0.0`.
-
-No se puede arreglar desde el `Podfile`: el podspec del plugin fija la versión
-con `=`, así que CocoaPods rechaza cualquier override. Por eso el parche, que
-se reaplica solo con `postinstall` (`patch-package`).
-
-La 6.2.0 es la última del plugin para Capacitor 6, y el código Swift que toca
-MLKit (`MLKitBarcodeScanner.barcodeScanner(options:)`, `BarcodeScannerOptions`,
-`BarcodeFormat`) es idéntico al de la 7.0.0 — por eso compila sin tocar nada
-más. **Al subir a Capacitor 7/8 el parche sobra:** el plugin 7.x ya pide
-GoogleMLKit 7.0.0 y hay que borrar `patches/`.
-
-Verificación de que quedó bien, tras `npx cap sync ios`:
+La llave de subida está **fuera del repo**, en `~/.clubify-android/`
+(`clubify-subida.jks` + `keystore.properties`). `app/build.gradle` la usa si
+existe. **Haz copia de esa carpeta**: si se pierde, Google puede reponerla
+(firma él la versión final), pero hay que pedirlo y tarda días.
 
 ```bash
-grep "GoogleToolboxForMac/Logger (" ios/App/Podfile.lock   # debe decir 4.2.1
-# y en el .app compilado:
-find <ruta>.app/Frameworks/GoogleToolboxForMac.framework -name "*.xcprivacy"
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+npx cap sync android
+cd android && ./gradlew bundleRelease   # → app/build/outputs/bundle/release/app-release.aab
 ```
+
+Antes de cada subida a Play, sube `versionCode` en `android/app/build.gradle`.
 
 ## Identidad de la app
 

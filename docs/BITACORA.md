@@ -8,6 +8,37 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-14 — Apps: Clubify 1.0 reenviada a Apple; Android sube a Capacitor 8 y ya compila
+
+**Apple:** la 1.0 (build 3) quedó en «Pendiente de revisión» el 14-dic a las
+12:14. Apple pedía capturas de iPad 13". La **cuenta demo para el revisor pasó a
+`pruebaapp@gmail.com`** (negocio «Prueba App»), porque `clubifydemo@gmail.com`
+abre NUDO SESSION, que tiene clientes con datos reales. «Prueba App» se llenó por
+la API del panel con datos inventados: 3 tarjetas, 9 productos, 12 clientes
+**sin correo** (pases y pedidos le mandan correo al cliente) con teléfonos
+`+5730000010xx`, 19 pases y 5 pedidos de mesa o retiro (nunca DELIVERY, que
+puede despachar a Domired). **No le pongas correo a esos clientes ni actives
+automatizaciones en ese negocio.**
+
+**Android** (rama `feat/android-capacitor8`):
+
+- Capacitor 6 → 8 (8.7.1), API 36, AGP 8.13, Gradle 8.14.3. MLKit 8.2.2 y fuera
+  el parche de `patches/`. Configuración copiada de Conecta, que ya está en 8.
+- Firma de subida en `~/.clubify-android/` (fuera del repo).
+- Probado en el emulador: abre `/hub`, el login funciona y el escáner pide la
+  cámara de forma nativa. El `.aab` firmado sale con `targetSdk 36`.
+- iOS compila en el simulador con Capacitor 8 (SceneDelegate nuevo; el
+  reenvío de APNs sigue en AppDelegate). **No se ha probado en un iPhone**: la
+  build 3 que revisa Apple es de Capacitor 6. Antes de subir una build 4 hay
+  que probarla en un iPhone real.
+
+### Pendiente
+
+- [ ] Registrar la app Android en Firebase (`clubify-eea5f`), bajar
+      `google-services.json` a `mobile/android/app/` y programar el envío FCM v1.
+- [ ] Crear la app en Play Console, subir el `.aab` a prueba cerrada y juntar
+      12 testers × 14 días.
+
 ## 2026-12-14 (255) — Pop-ups en Safari: el recortador se pinta fuera del modal (SIN DESPLEGAR)
 
 **Síntoma** (Samu, Difusión, Safari, con 4636d2a7 ya en producción): elegía la
