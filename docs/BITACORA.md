@@ -8,6 +8,34 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-14 (257) — Pedidos a cualquier columna, avisos de 20 MB, Hotmart respeta el pago manual y ayuda al día (SIN DESPLEGAR)
+
+Commit `e4d75f73`. **Hay que desplegar backend y frontend.**
+
+- **Tablero de pedidos**: ahora se arrastra a cualquier columna, adelante o
+  atrás (`backend/src/orders/transiciones-del-tablero.ts`). El frontend ya lo
+  permitía; lo frenaba `VALID_TRANSITIONS` en el backend. Los efectos (SMS al
+  cliente, correo, sello automático, aviso al domiciliario, automatizaciones)
+  solo corren **la primera vez** que el pedido llega a cada paso, mirando
+  `confirmedAt/readyAt/deliveredAt`; las vueltas solo dejan un `orderEvent`
+  con `repetido: true`. Cancelado es final; entregado no se cancela.
+- **Hotmart `PURCHASE_DELAYED`**: se ignora si el negocio tiene un pago
+  **manual** vigente (`pagoVigente(..., { soloManual: true })`). Caso La
+  burguesía: Hotmart avisaba cobro fallido con el mes ya pagado a mano. Queda
+  auditado como `subscription.payment_failed_ignored`.
+- **Imágenes de avisos emergentes** (categoría, sitio, menú libro): tope de 5
+  a **20 MB** en las dos políticas; el texto del formulario recomienda menos de
+  1 MB. El texto decía «15 MB» y el tope real era 5.
+- **Panel de ayuda** (es/en/pt): dominio (va con el nuestro; para personalizar,
+  escribir al grupo o al WhatsApp de la página oficial), cambio de plan (avisar
+  antes para no quedar con dos suscripciones), tarjeta que falla, arrastrar
+  pedidos. «Ver los 7 estilos».
+- **Base de conocimiento del asistente** (`negocios.md`) al día con lo de
+  arriba. **Falta recargarla en producción**:
+  `node scripts/cargar-conocimiento-asistente.cjs --aplicar` (con railway run).
+- **Comisión de La burguesía**: Sara eligió reactivarla (3,4 USD de Nicolás,
+  corte del 30-dic). Script `backend/scripts/reactivar-comision-burguesia-2026-12.cjs`,
+  simulación OK. **Falta correrlo con `--aplicar`.**
 ## 2026-12-14 (256) — Asistente del panel: base de conocimiento nueva desde el código (CARGADA 2026-12-14 19:25 UTC: TENANT=103 · BOTH=5 · AFFILIATE=26; respaldo en backend/respaldo-conocimiento-asistente-2026-12-14T19-25-53-688Z.json, sin commitear)
 
 Javier preguntó si el asistente del panel («Asistente Clubify») estaba funcional y si tenía buena base de conocimiento.
