@@ -8,6 +8,46 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-14 (256) — Asistente del panel: base de conocimiento nueva desde el código (SIN CARGAR: script pendiente)
+
+Javier preguntó si el asistente del panel («Asistente Clubify») estaba funcional y si tenía buena base de conocimiento.
+
+**Lo que se encontró en producción:**
+- Funciona: hay `ANTHROPIC_API_KEY` (Haiku 4.5).
+- La base es vieja: 62 entradas activas, la última del 8-jun, todas `BOTH`/«General».
+  - No conoce citas, domicilios, facturación, flujos, alianzas, club ni reservas.
+  - De las 4 preguntas sugeridas del widget, «kanban de pedidos» no tenía ninguna entrada y «dominio propio» tenía una, mal.
+  - Dice cosas falsas: precio «$68», «no hay cobro online», «importar CSV en Clientes» (se quitó en mayo), «el dueño cambia el subdominio», etc.
+- Mezcla de públicos: unas 26 entradas del programa de afiliados (comisiones, retención de impuestos) estaban en `BOTH`, así que le salían a los dueños de negocio.
+- El prompt maestro legacy `support.masterPrompt` dice «Eres un asistente de Clubify… Plan unico el Elite». Lo usaban TODAS las marcas, Sellea incluida, porque no existía `support.masterPrompt.tenant`.
+- Sin `VOYAGE_API_KEY`: no hay búsqueda por relevancia y cada pregunta lleva toda la base. Con la nueva son unos 44 mil caracteres, ~12 mil tokens por pregunta en Haiku.
+
+**Lo hecho:**
+- `backend/scripts/conocimiento-asistente/negocios.md`: 108 entradas en 18 temas. Se redactaron a partir de tres lecturas del código (pantallas, `messages/es.json` y reglas del backend), con las etiquetas exactas de menús y botones.
+  - Sin nombre de marca, sin precios y sin afiliados.
+  - «# Categoría [ambos]» = también la ve el mentor de afiliados: solo «Primeros pasos».
+- `prompt-negocios.md`: el prompt maestro de negocios, neutro de marca. Pide no inventar, derivar a soporte lo que no esté en la base, no dar precios y no hablar del programa de afiliados.
+- `backend/scripts/cargar-conocimiento-asistente.cjs`: simulación por defecto, `--aplicar` para cargar. Con `--aplicar`:
+  - escribe un respaldo JSON de todas las entradas y prompts;
+  - las 27 entradas de afiliados pasan a `AFFILIATE`;
+  - las 36 viejas de negocio se DESACTIVAN (no se borran);
+  - hace el upsert de las 108 por (título, categoría);
+  - escribe `support.masterPrompt.tenant`.
+  - Todo en una transacción. Simulación contra producción corrida: cuadra.
+
+**Pendiente:**
+- Correr con `--aplicar` (escritura a producción):
+  `railway run --service backend --environment production node scripts/cargar-conocimiento-asistente.cjs --aplicar`
+  No hace falta desplegar: el asistente lee la base en cada pregunta.
+- Las entradas de afiliados siguen con datos viejos (corte «día 28», mínimo USD 30, «Elite $50»). Hay que revisarlas aparte con quien lleva afiliados.
+- La ayuda «?» (`HelpPanel.tsx`) tiene respuestas que no cuadran con el código:
+  - el dominio propio «en Mi sitio»;
+  - «cambias de plan ahí mismo»;
+  - «la tarjeta se reintenta 3 veces» (son 5 días de gracia);
+  - arrastrar pedidos a cualquier columna;
+  - «Nuevo producto».
+  - Además: el popup de categoría dice 15 MB y acepta 5; falta la clave `copyExistingMenu` en es.json; la vitrina dice «8 estilos» y son 7.
+
 ## 2026-12-14 — La app de Android se cerraba al aceptar las notificaciones
 
 Probado en el emulador con el shell de Capacitor 8: al tocar «Permitir»,
