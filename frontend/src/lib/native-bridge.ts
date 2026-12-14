@@ -217,6 +217,11 @@ export async function registrarPush(
   const push = plugin<PushPlugin>('PushNotifications');
   if (!plataforma) return traza('sin plataforma nativa');
   if (!push) return traza('plugin PushNotifications AUSENTE');
+  // Android sin Firebase: register() lanza IllegalStateException en el lado
+  // nativo y CIERRA la app (no hay try/catch que lo atrape desde aquí). Pasaba
+  // en cuanto la persona aceptaba las notificaciones. Quitar este corte cuando
+  // la app lleve google-services.json y el backend envíe por FCM.
+  if (plataforma === 'android') return traza('android sin FCM todavía: no se registra');
 
   try {
     const { receive } = await push.requestPermissions();
