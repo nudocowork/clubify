@@ -8,6 +8,18 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-14 — La app de Android se cerraba al aceptar las notificaciones
+
+Probado en el emulador con el shell de Capacitor 8: al tocar «Permitir»,
+`PushNotifications.register()` lanza `IllegalStateException: Default FirebaseApp
+is not initialized` en el lado nativo y la app se cierra. Falta Firebase
+(`google-services.json`), y el `try/catch` de `registrarPush` no lo atrapa
+porque la excepción no llega a JavaScript.
+
+Arreglo: `registrarPush` (`frontend/src/lib/native-bridge.ts`) ya no pide push
+en Android, y tampoco el permiso. iOS no cambia. **Quitar ese corte** cuando la
+app lleve `google-services.json` y el backend envíe por FCM.
+
 ## 2026-12-14 (255) — Pop-ups en Safari: el recortador se pinta fuera del modal (SIN DESPLEGAR)
 
 **Síntoma** (Samu, Difusión, Safari, con 4636d2a7 ya en producción): elegía la
