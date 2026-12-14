@@ -32,6 +32,12 @@ class CreateTenantBody {
   // Semestral/Anual). Informativo: NO altera billing real (Hotmart manda).
   @IsOptional() @IsIn(['MENSUAL', 'TRIMESTRAL', 'SEMESTRAL', 'ANUAL'])
   planPeriodicity?: 'MENSUAL' | 'TRIMESTRAL' | 'SEMESTRAL' | 'ANUAL';
+  // País del negocio (ISO alfa-2), obligatorio. Antes este alta no lo pedía y
+  // todo negocio nacía con el «CO» por defecto de la columna, sin confirmar:
+  // Clubify Facturación (solo Colombia) no distinguía un colombiano real de
+  // uno de México creado a mano. Misma regla que /activar (auth.controller).
+  @Matches(/^[A-Za-z]{2}$/, { message: 'Elige el país del negocio.' })
+  country!: string;
 }
 
 class BillingBody {

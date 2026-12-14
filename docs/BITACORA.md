@@ -8,6 +8,32 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-14 (252) — Alta manual de negocio: ahora pide el país (SIN DESPLEGAR, backend y frontend JUNTOS)
+
+**Pedido** (PDF «Software Clubify (25)»): el formulario de Master Admin para crear
+un negocio no preguntaba el país. Todos los negocios nacían con el `CO` por
+defecto de la columna y sin confirmar.
+
+**Qué cambia:**
+- El formulario muestra el campo obligatorio «País del negocio» con el
+  `SelectorDePais` de `/activar`. El indicativo del teléfono propone el país y la
+  bandera del teléfono sigue al país elegido.
+- El backend exige `country` (ISO alfa-2), lo guarda y crea
+  `PaisConfirmado { origen: 'admin' }`. Si esa fila falla, el negocio se crea
+  igual.
+- Spec `tenants/pais-al-crear.spec.ts` (4 pruebas).
+
+**Facturación no se enciende sola por ser Colombia.** Pide el interruptor de
+Master Admin y `country = CO` (`facturacion/acceso-facturacion.ts`). Ahora un
+negocio de otro país queda bloqueado de verdad.
+
+**Lo que no cambió:** la moneda, la zona horaria y el idioma no se derivan del
+país, igual que en `/activar`. Los negocios ya creados a mano siguen con el `CO`
+por defecto.
+
+**Ojo:** desplegar backend y frontend juntos. El backend nuevo con el formulario
+viejo da 400.
+
 ## 2026-12-14 (251) — Citas: los servicios se traen del catálogo y quedan sincronizados (SIN DESPLEGAR, migración ANTES)
 
 **Pedido** (PDF «MODIFICACIONES CLIENTES (13)», PRIMOR BARBER SHOP): al configurar

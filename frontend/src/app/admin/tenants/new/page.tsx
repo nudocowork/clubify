@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { api, getImpersonationBackup } from '@/lib/api';
 import { cleanDomain } from '@/lib/public-domain';
 import { Icon } from '@/components/Icon';
-import { PhoneInput } from '@/components/PhoneInput';
+import { PhoneInput, paisDelTelefono } from '@/components/PhoneInput';
+import { SelectorDePais } from '@/components/SelectorDePais';
 import {
   BUSINESS_CATEGORIES,
   DEFAULT_CATEGORY_SLUG,
@@ -23,6 +24,10 @@ export default function NewTenant() {
     brandName: '',
     email: '',
     phone: '',
+    // País del negocio (ISO alfa-2). Obligatorio: es lo que decide si puede
+    // usar Clubify Facturación (solo Colombia). Si el admin no lo elige, lo
+    // propone el indicativo del teléfono, como en /activar.
+    country: '',
     ownerFullName: '',
     ownerPassword: '',
     planId: '',
@@ -142,11 +147,18 @@ export default function NewTenant() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setErr(null);
+    // El selector de país es un botón, no un <input required>: el navegador no
+    // lo valida solo.
+    if (!form.country) {
+      setErr('Elige el país del negocio.');
+      return;
+    }
     try {
       const body: any = {
         brandName: form.brandName,
         email: form.email,
         phone: form.phone || undefined,
+        country: form.country,
         ownerFullName: form.ownerFullName,
         ownerPassword: form.ownerPassword || undefined,
         planId: form.planId || undefined,
@@ -317,6 +329,19 @@ export default function NewTenant() {
             required
           />
         </div>
+        <div className="col-span-2">
+          <label className="label" htmlFor="pais-negocio">
+            País del negocio
+          </label>
+          <SelectorDePais
+            id="pais-negocio"
+            value={form.country}
+            onChange={(iso) => setForm((f) => ({ ...f, country: iso }))}
+          />
+          <div className="text-[11px] text-mute mt-1">
+            Clubify Facturación solo está disponible para negocios en Colombia.
+          </div>
+        </div>
         <div>
           <label className="label">{t('fieldOwnerEmail')}</label>
           <input
@@ -329,9 +354,19 @@ export default function NewTenant() {
         </div>
         <div>
           <label className="label">{t('fieldPhone')}</label>
+          {/* La bandera sigue al país del negocio mientras el número esté
+              vacío; si el admin escribe primero el teléfono, su indicativo
+              propone el país (puede cambiarlo arriba). */}
           <PhoneInput
             value={form.phone}
-            onChange={(v) => set('phone', v)}
+            defaultCountry={form.country || undefined}
+            onChange={(v) =>
+              setForm((f) => ({
+                ...f,
+                phone: v,
+                country: f.country || (v ? paisDelTelefono(v) ?? '' : ''),
+              }))
+            }
             placeholder="3001234567"
           />
           <div className="text-[11px] text-mute mt-1">

@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
   Inject,
   forwardRef,
+  Logger,
 } from '@nestjs/common';
 import { TenantStatus } from '@prisma/client';
 import { estadoComercial } from '../common/estado-comercial';
@@ -82,6 +83,9 @@ export type CreateTenantDto = {
   referredByCode?: string;
   /** Slug de la categoría del rubro (restaurant, barbershop, …). */
   businessCategorySlug?: string;
+  /** País del negocio (ISO alfa-2). El controlador lo exige; aquí es opcional
+   *  para los llamadores internos, que sin él dejan el default de la columna. */
+  country?: string;
   /** Tipo de negocio / línea de producto (FULL=Negocio Completo, INFOLINK=Solo
    *  InfoLink). Default FULL. Determina el consumo de créditos y los módulos. */
   businessType?: BusinessType;
@@ -218,6 +222,8 @@ function conIndicativo(data: Record<string, unknown>, pais: string | null | unde
 
 @Injectable()
 export class TenantsService {
+  private readonly logger = new Logger(TenantsService.name);
+
   constructor(
     private prisma: PrismaService,
     private auth: AuthService,
@@ -1106,6 +1112,11 @@ export class TenantsService {
         ? dto.businessCategorySlug
         : DEFAULT_CATEGORY_SLUG;
 
+    // País elegido en el formulario. Sin dato válido se deja el default de la
+    // columna, igual que el alta por /activar (auth.service).
+    const pais = dto.country?.trim().toUpperCase();
+    const paisValido = pais && /^[A-Z]{2}$/.test(pais) ? pais : null;
+
     const tenant = await this.prisma.tenant.create({
       data: {
         name: dto.brandName,
@@ -1113,6 +1124,7 @@ export class TenantsService {
         slug,
         email: dto.email,
         phone: dto.phone,
+        ...(paisValido ? { country: paisValido } : {}),
         primaryColor: dto.primaryColor ?? '#0F3D2E',
         secondaryColor: dto.secondaryColor ?? '#2E7D5B',
         businessCategorySlug: categorySlug,
@@ -1147,6 +1159,21 @@ export class TenantsService {
       // `users: true` devolvía al dueño con `passwordHash` y `totpSecret`.
       include: { users: { select: USUARIO_SIN_SECRETOS }, plan: true },
     });
+
+    // El país que eligió el admin queda CONFIRMADO, como el de /activar:
+    // `Tenant.country` vale «CO» por defecto y no prueba nada solo, así que
+    // esta fila es la que dice que el negocio de verdad es de ese país (lo que
+    // abre Clubify Facturación a los de Colombia). Fuera de la creación y
+    // tolerante: si la tabla no está migrada, el alta no puede caerse por esto.
+    if (paisValido) {
+      try {
+        await this.prisma.paisConfirmado.create({
+          data: { tenantId: tenant.id, country: paisValido, origen: 'admin' },
+        });
+      } catch (e) {
+        this.logger.warn(`No se guardó el país confirmado de ${tenant.id}: ${(e as Error).message}`);
+      }
+    }
 
     if (dto.referredByCode) {
       const code = await this.prisma.referralCode.findUnique({ where: { code: dto.referredByCode } });
