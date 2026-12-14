@@ -8,7 +8,7 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
-## 2026-12-14 (256) — Asistente del panel: base de conocimiento nueva desde el código (SIN CARGAR: script pendiente)
+## 2026-12-14 (256) — Asistente del panel: base de conocimiento nueva desde el código (CARGADA 2026-12-14 19:25 UTC: TENANT=103 · BOTH=5 · AFFILIATE=26; respaldo en backend/respaldo-conocimiento-asistente-2026-12-14T19-25-53-688Z.json, sin commitear)
 
 Javier preguntó si el asistente del panel («Asistente Clubify») estaba funcional y si tenía buena base de conocimiento.
 
