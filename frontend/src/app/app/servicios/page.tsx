@@ -17,6 +17,16 @@ type Service = {
   priceCents: number | null;
   isActive: boolean;
   sortOrder: number;
+  /** Producto del catálogo del que sale. Null = creado a mano. */
+  productId?: string | null;
+};
+type ProductoDelCatalogo = {
+  id: string;
+  name: string;
+  priceCents: number | null;
+  isAvailable: boolean;
+  category: string | null;
+  serviceId: string | null;
 };
 type Avail = {
   id?: string;
@@ -237,6 +247,17 @@ function ServicesTab({
       setBusy(false);
     }
   }
+  async function guardarDuracion(s: Service, durationMin: number) {
+    try {
+      await api(`/service-reservations/services/${s.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ durationMin }),
+      });
+      onChange();
+    } catch (e: any) {
+      toast(e.message ?? 'Error', 'error');
+    }
+  }
   async function toggle(s: Service) {
     try {
       await api(`/service-reservations/services/${s.id}`, {
@@ -260,9 +281,11 @@ function ServicesTab({
 
   return (
     <div className="space-y-4">
+      <DesdeElCatalogo services={services} onChange={onChange} />
+
       <div className="p-3 rounded-[12px]" style={{ background: 'white', border: '1px solid #e7e9ec' }}>
         <div className="text-xs font-bold uppercase mb-2" style={{ color: '#6b7280' }}>
-          {t('newService')}
+          {t('manualTitle')}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
           <input className={inp + ' sm:col-span-2'} placeholder={t('serviceNamePlaceholder')} value={name} onChange={(e) => setName(e.target.value)} />
@@ -283,9 +306,38 @@ function ServicesTab({
           {services.map((s) => (
             <div key={s.id} className="flex items-center justify-between gap-2 p-3 rounded-[12px]" style={{ background: 'white', border: '1px solid #e7e9ec', opacity: s.isActive ? 1 : 0.6 }}>
               <div className="min-w-0">
-                <div className="text-sm font-semibold" style={{ color: '#16241c' }}>{s.name}</div>
-                <div className="text-[12px]" style={{ color: '#6b7785' }}>
-                  ⏱️ {s.durationMin} min · {fmtPrice(s.priceCents)}
+                <div className="text-sm font-semibold flex items-center gap-1.5 flex-wrap" style={{ color: '#16241c' }}>
+                  {s.name}
+                  {s.productId && (
+                    <span
+                      className="text-[10px] font-semibold rounded-full px-2 py-0.5"
+                      style={{ background: '#ecfdf5', color: '#15803d' }}
+                      title={t('fromCatalogEditHint')}
+                    >
+                      {t('fromCatalogBadge')}
+                    </span>
+                  )}
+                </div>
+                <div className="text-[12px] flex items-center gap-1 flex-wrap" style={{ color: '#6b7785' }}>
+                  ⏱️
+                  {/* Cada servicio dura lo suyo: al traer varios del catálogo
+                      entran con la misma duración y aquí se ajusta uno a uno. */}
+                  <input
+                    key={`${s.id}-${s.durationMin}`}
+                    type="number"
+                    min={5}
+                    max={720}
+                    defaultValue={s.durationMin}
+                    title={t('durationTitle')}
+                    className="w-14 rounded-[6px] px-1 py-0.5 text-[12px] border border-[#dfe3e8] bg-white"
+                    onBlur={(e) => {
+                      const n = Math.round(Number(e.target.value));
+                      if (n >= 5 && n <= 720 && n !== s.durationMin) void guardarDuracion(s, n);
+                      else e.target.value = String(s.durationMin);
+                    }}
+                  />
+                  min · {fmtPrice(s.priceCents)}
+                  {s.productId ? ` · ${t('fromCatalogEditHint')}` : ''}
                 </div>
               </div>
               <div className="flex items-center gap-3 shrink-0 text-[11px] font-semibold">
@@ -305,6 +357,143 @@ function ServicesTab({
 }
 
 // ───────────────────── Tab: Profesionales ─────────────────────
+// Servicios desde el catálogo: el negocio ya tiene sus servicios con precio en
+// el catálogo; volver a escribirlos aquí era doble trabajo y se desfasaban
+// (PRIMOR BARBER SHOP, 2026-12-14). Nombre y precio los manda el catálogo.
+function DesdeElCatalogo({ services, onChange }: { services: Service[]; onChange: () => void }) {
+  const t = useTranslations('app_services');
+  const [productos, setProductos] = useState<ProductoDelCatalogo[] | null>(null);
+  const [elegidos, setElegidos] = useState<Set<string>>(new Set());
+  const [buscar, setBuscar] = useState('');
+  const [duracion, setDuracion] = useState('30');
+  const [busy, setBusy] = useState(false);
+
+  const cargar = useCallback(async () => {
+    try {
+      setProductos((await api<ProductoDelCatalogo[]>('/service-reservations/catalog')) ?? []);
+    } catch {
+      // Backend sin el endpoint todavía: se sigue con la creación a mano.
+      setProductos(null);
+    }
+  }, []);
+  // Se recarga cuando cambia la lista de servicios (agregar o borrar uno).
+  useEffect(() => {
+    void cargar();
+  }, [cargar, services.length]);
+
+  const disponibles = useMemo(() => {
+    const q = buscar.trim().toLowerCase();
+    return (productos ?? []).filter(
+      (p) => !p.serviceId && (!q || p.name.toLowerCase().includes(q) || (p.category ?? '').toLowerCase().includes(q)),
+    );
+  }, [productos, buscar]);
+
+  if (productos === null) return null;
+
+  function alternar(id: string) {
+    setElegidos((prev) => {
+      const n = new Set(prev);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
+
+  async function agregar() {
+    if (elegidos.size === 0) {
+      toast(t('fromCatalogPickOne'), 'error');
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await api<{ creados: number }>('/service-reservations/services/from-catalog', {
+        method: 'POST',
+        body: JSON.stringify({ productIds: [...elegidos], durationMin: Number(duracion) || 30 }),
+      });
+      setElegidos(new Set());
+      toast(t('fromCatalogAdded', { count: r?.creados ?? 0 }), 'success');
+      onChange();
+      void cargar();
+    } catch (e: any) {
+      toast(e.message ?? t('createError'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const sinLinkear = productos.filter((p) => !p.serviceId).length;
+
+  return (
+    <div className="p-3 rounded-[12px]" style={{ background: 'white', border: '1px solid #e7e9ec' }}>
+      <div className="text-xs font-bold uppercase mb-1" style={{ color: '#6b7280' }}>
+        {t('fromCatalogTitle')}
+      </div>
+      <p className="text-[12px] mb-2" style={{ color: '#6b7785' }}>
+        {t('fromCatalogHint')}
+      </p>
+      {productos.length === 0 ? (
+        <div className="text-sm py-2" style={{ color: '#9aa4af' }}>{t('fromCatalogEmpty')}</div>
+      ) : sinLinkear === 0 ? (
+        <div className="text-sm py-2" style={{ color: '#15803d' }}>{t('fromCatalogAllAdded')}</div>
+      ) : (
+        <>
+          {sinLinkear > 8 && (
+            <input
+              className={inp + ' mb-2'}
+              placeholder={t('fromCatalogSearch')}
+              value={buscar}
+              onChange={(e) => setBuscar(e.target.value)}
+            />
+          )}
+          <div className="max-h-64 overflow-y-auto space-y-1 pr-1">
+            {disponibles.map((p) => {
+              const on = elegidos.has(p.id);
+              return (
+                <label
+                  key={p.id}
+                  className="flex items-center gap-2 px-2 py-1.5 rounded-[8px] cursor-pointer"
+                  style={{ background: on ? '#f0fdf4' : 'transparent', border: `1px solid ${on ? '#86efac' : '#eef0f2'}` }}
+                >
+                  <input type="checkbox" checked={on} onChange={() => alternar(p.id)} />
+                  <span className="flex-1 min-w-0">
+                    <span className="text-sm font-medium block truncate" style={{ color: '#16241c' }}>{p.name}</span>
+                    <span className="text-[11px] block" style={{ color: '#6b7785' }}>
+                      {p.category ? `${p.category} · ` : ''}
+                      {fmtPrice(p.priceCents)}
+                      {!p.isAvailable ? ` · ${t('fromCatalogHidden')}` : ''}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap items-end gap-2 mt-2">
+            <label className="text-[11px] font-semibold" style={{ color: '#6b7280' }}>
+              {t('fromCatalogDuration')}
+              <input
+                className={inp + ' mt-1 w-28'}
+                type="number"
+                min={5}
+                max={720}
+                value={duracion}
+                onChange={(e) => setDuracion(e.target.value)}
+              />
+            </label>
+            <button
+              onClick={agregar}
+              disabled={busy || elegidos.size === 0}
+              className="text-sm font-semibold text-white rounded-[10px] py-2 px-4"
+              style={{ background: '#16a34a', opacity: busy || elegidos.size === 0 ? 0.6 : 1 }}
+            >
+              {busy ? '…' : t('fromCatalogAdd', { count: elegidos.size })}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function ProvidersTab({
   providers,
   services,

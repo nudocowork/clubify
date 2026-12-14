@@ -8,6 +8,41 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-14 (251) — Citas: los servicios se traen del catálogo y quedan sincronizados (SIN DESPLEGAR, migración ANTES)
+
+**Pedido** (PDF «MODIFICACIONES CLIENTES (13)», PRIMOR BARBER SHOP): al configurar
+las citas había que escribir cada servicio a mano con su precio, aunque ya
+estuviera en el catálogo. PRIMOR tenía 6 servicios en el catálogo y 0 en citas.
+
+**Qué hace:**
+- Esquema: nueva columna `Service.productId` (TEXT nullable, única). Sin relación
+  de Prisma, para que borrar el producto no borre las citas en cascada. La crea
+  `scripts/apply-servicio-del-catalogo-migration.cjs`.
+- Nuevos endpoints `GET /service-reservations/catalog` y
+  `POST /service-reservations/services/from-catalog { productIds, durationMin }`.
+- El catálogo manda nombre, descripción y precio (0 = sin precio). Se refresca al
+  leer, en `getConfig`, `listServices` y `publicInfo`, porque el catálogo se
+  edita por muchos caminos. Lógica pura en `servicio-del-catalogo.ts`, spec de 8
+  pruebas.
+- Si se borra el producto, el servicio se desactiva y pasa a «a mano». No se
+  borra.
+- Un servicio que el negocio apagó en citas no se reactiva solo.
+- `updateService` ignora nombre, descripción y precio si el servicio viene del
+  catálogo.
+- Panel, pestaña Servicios:
+  - Bloque «Desde tu catálogo» con casillas, buscador (si hay más de 8) y una
+    duración común para los elegidos.
+  - Etiqueta «Del catálogo» en cada servicio que viene de ahí.
+  - Duración editable por servicio.
+  - Debajo, «O crea uno a mano».
+  - El selector de servicios de los profesionales ya usa esta lista, así que
+    hereda el cambio.
+- Verificación: 37 tests de citas pasan; tsc de backend y frontend y eslint
+  quedan limpios.
+
+**Orden de despliegue:** migración → backend → frontend. Sin la migración, citas
+da 500.
+
 ## 2026-12-14 (250) — Editar un adicional de la biblioteca ahora llega a los productos (SIN DESPLEGAR + script de Konys SIN APLICAR)
 
 **El problema.** Al marcar un adicional de la biblioteca en un producto se copia

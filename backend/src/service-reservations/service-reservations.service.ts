@@ -15,6 +15,7 @@ import { WalletService } from '../wallet/wallet.service';
 import { GoogleWalletService } from '../wallet/google-wallet.service';
 import { AutomationsService } from '../automations/automations.service';
 import { genQrToken } from '../passes/passes.service';
+import { cambiosDesdeElCatalogo, centavosDelCatalogo } from './servicio-del-catalogo';
 import { sellosDeBienvenida } from '../passes/sellos-de-bienvenida';
 import {
   nuevaLlaveDePase,
@@ -137,6 +138,7 @@ export class ServiceReservationsService {
 
   async getConfig(user: AuthUser, override?: string) {
     const tid = this.tid(user, override);
+    await this.refrescarDesdeElCatalogo(tid);
     const [tenant, services, availability, providers] = await Promise.all([
       this.prisma.tenant.findUnique({
         where: { id: tid },
@@ -306,10 +308,119 @@ export class ServiceReservationsService {
 
   async listServices(user: AuthUser, override?: string) {
     const tid = this.tid(user, override);
+    await this.refrescarDesdeElCatalogo(tid);
     return this.prisma.service.findMany({
       where: { tenantId: tid },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     });
+  }
+
+  /**
+   * Pone los servicios enlazados al día con su producto del catálogo (nombre,
+   * descripción, precio). Ver servicio-del-catalogo.ts. Best-effort: si falla,
+   * se sigue mostrando lo último guardado.
+   */
+  private async refrescarDesdeElCatalogo(tenantId: string): Promise<void> {
+    try {
+      const enlazados = await this.prisma.service.findMany({
+        where: { tenantId, productId: { not: null } },
+        select: { id: true, productId: true, name: true, description: true, priceCents: true, isActive: true },
+      });
+      if (enlazados.length === 0) return;
+      const productos = await this.prisma.product.findMany({
+        where: { tenantId, id: { in: enlazados.map((s) => s.productId!) } },
+        select: { id: true, name: true, description: true, basePrice: true },
+      });
+      const porId = new Map(productos.map((p) => [p.id, p]));
+      for (const s of enlazados) {
+        const cambios = cambiosDesdeElCatalogo(s, porId.get(s.productId!) ?? null);
+        if (cambios) await this.prisma.service.update({ where: { id: s.id }, data: cambios });
+      }
+    } catch (e) {
+      this.logger.warn(`refrescarDesdeElCatalogo tenant=${tenantId}: ${(e as Error).message}`);
+    }
+  }
+
+  /** Productos del catálogo para elegir cuáles se pueden agendar. */
+  async catalogoParaCitas(user: AuthUser, override?: string) {
+    const tid = this.tid(user, override);
+    const [productos, enlazados] = await Promise.all([
+      this.prisma.product.findMany({
+        where: { tenantId: tid },
+        orderBy: [{ position: 'asc' }, { name: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          basePrice: true,
+          isAvailable: true,
+          category: { select: { name: true } },
+        },
+      }),
+      this.prisma.service.findMany({
+        where: { tenantId: tid, productId: { not: null } },
+        select: { id: true, productId: true },
+      }),
+    ]);
+    const servicioDe = new Map(enlazados.map((s) => [s.productId!, s.id]));
+    return productos.map((p) => ({
+      id: p.id,
+      name: p.name,
+      priceCents: centavosDelCatalogo(p.basePrice),
+      isAvailable: p.isAvailable,
+      category: p.category?.name ?? null,
+      serviceId: servicioDe.get(p.id) ?? null,
+    }));
+  }
+
+  /** Crea servicios de citas a partir de productos del catálogo. */
+  async crearDesdeElCatalogo(
+    user: AuthUser,
+    dto: { productIds: string[]; durationMin: number },
+    override?: string,
+  ) {
+    const tid = this.tid(user, override);
+    const durationMin = Math.round(Number(dto.durationMin) || 0);
+    if (durationMin < 5 || durationMin > 720) {
+      throw new BadRequestException('La duración debe estar entre 5 y 720 min.');
+    }
+    const ids = [...new Set(dto.productIds ?? [])];
+    if (ids.length === 0) throw new BadRequestException('Elige al menos un servicio del catálogo.');
+    // Solo productos de ESTE negocio y que todavía no estén en citas.
+    const [productos, yaEnlazados, ultimo] = await Promise.all([
+      this.prisma.product.findMany({
+        where: { tenantId: tid, id: { in: ids } },
+        select: { id: true, name: true, description: true, basePrice: true },
+      }),
+      this.prisma.service.findMany({
+        where: { tenantId: tid, productId: { in: ids } },
+        select: { productId: true },
+      }),
+      this.prisma.service.findFirst({
+        where: { tenantId: tid },
+        orderBy: { sortOrder: 'desc' },
+        select: { sortOrder: true },
+      }),
+    ]);
+    const yaEstan = new Set(yaEnlazados.map((s) => s.productId));
+    let orden = (ultimo?.sortOrder ?? -1) + 1;
+    const creados = [];
+    for (const p of productos) {
+      if (yaEstan.has(p.id)) continue;
+      creados.push(
+        await this.prisma.service.create({
+          data: {
+            tenantId: tid,
+            productId: p.id,
+            name: p.name.trim(),
+            description: p.description?.trim() || null,
+            durationMin,
+            priceCents: centavosDelCatalogo(p.basePrice),
+            sortOrder: orden++,
+          },
+        }),
+      );
+    }
+    return { creados: creados.length, servicios: creados };
   }
 
   async createService(
@@ -355,9 +466,14 @@ export class ServiceReservationsService {
     const tid = this.tid(user);
     const owned = await this.prisma.service.findFirst({
       where: { id, tenantId: tid },
-      select: { id: true },
+      select: { id: true, productId: true },
     });
     if (!owned) throw new NotFoundException('Servicio no encontrado.');
+    // Si sale del catálogo, nombre, descripción y precio se editan allá: aquí
+    // se ignorarían en la próxima lectura, así que ni se guardan.
+    if (owned.productId) {
+      dto = { ...dto, name: undefined, description: undefined, priceCents: undefined };
+    }
     return this.prisma.service.update({
       where: { id },
       data: {
@@ -630,6 +746,7 @@ export class ServiceReservationsService {
     if (!t || t.status === 'SUSPENDED' || !t.serviceReservationsEnabled) {
       throw new NotFoundException('Reservas de servicios no disponibles.');
     }
+    await this.refrescarDesdeElCatalogo(t.id);
     const [services, providers] = await Promise.all([
       this.prisma.service.findMany({
         where: { tenantId: t.id, isActive: true },

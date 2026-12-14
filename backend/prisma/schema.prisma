@@ -6829,6 +6829,13 @@ model Service {
   sortOrder   Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+  /// Producto del catálogo del que sale este servicio (2026-12-14). Con él, el
+  /// nombre, la descripción y el precio los manda el catálogo y se refrescan al
+  /// leer; aquí solo se configura la duración. Null = servicio creado a mano.
+  /// Sin relación de Prisma a propósito: borrar el producto no puede borrar el
+  /// servicio en cascada (se llevaría las citas). Columna creada por
+  /// scripts/apply-servicio-del-catalogo-migration.cjs.
+  productId   String?  @unique
 
   appointments Appointment[]
 

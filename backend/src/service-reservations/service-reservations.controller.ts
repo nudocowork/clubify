@@ -10,6 +10,7 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsInt,
@@ -37,6 +38,10 @@ class ServiceUpdateBody {
   @IsOptional() @IsInt() @Min(0) priceCents?: number | null;
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsInt() sortOrder?: number;
+}
+class DesdeElCatalogoBody {
+  @IsArray() @ArrayMaxSize(200) @IsString({ each: true }) productIds!: string[];
+  @IsInt() @Min(5) @Max(720) durationMin!: number;
 }
 class AvailabilityRow {
   @IsInt() @Min(0) @Max(6) weekday!: number;
@@ -102,6 +107,19 @@ export class ServiceReservationsController {
     @Query('tenantId') t?: string,
   ) {
     return this.svc.createService(user, body, t);
+  }
+  // Catálogo del negocio → servicios de citas (2026-12-14).
+  @Get('catalog')
+  catalog(@CurrentUser() user: AuthUser, @Query('tenantId') t?: string) {
+    return this.svc.catalogoParaCitas(user, t);
+  }
+  @Post('services/from-catalog')
+  createFromCatalog(
+    @CurrentUser() user: AuthUser,
+    @Body() body: DesdeElCatalogoBody,
+    @Query('tenantId') t?: string,
+  ) {
+    return this.svc.crearDesdeElCatalogo(user, body, t);
   }
   @Patch('services/:id')
   updateService(
