@@ -8,6 +8,34 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-14 (250) — Editar un adicional de la biblioteca ahora llega a los productos (SIN DESPLEGAR + script de Konys SIN APLICAR)
+
+**El problema.** Al marcar un adicional de la biblioteca en un producto se copia
+como `ProductExtra` (nombre y precio), sin guardar de dónde vino. Editar la
+biblioteca no tocaba los productos. Konys subió «Agranda tu cono XXL» a 16.000 y
+19 productos siguieron a 12.000.
+
+**Arreglo** (`catalog/adicionales.service.ts`):
+- Editar el nombre, el precio o el estado actualiza los extras del mismo negocio
+  que tengan el mismo nombre y el mismo precio de antes. Es el mismo criterio con
+  el que el editor del producto los marca con ✓. Va en una sola transacción.
+- Borrar el adicional lo quita también de esos productos.
+- La respuesta trae `productosActualizados`. El panel muestra «Adicional
+  actualizado en N productos» y recarga el catálogo.
+- Por qué cuenta también el precio: Extreme House tiene dos «Papas Enchuladas»
+  (4.000 y 6.000), y no deben pisarse.
+- Un extra con precio puesto a mano en un producto no se toca.
+- Spec: `adicionales-propagacion.spec.ts` (8). Pasan los 125 tests de catálogo,
+  tsc de backend y frontend, y eslint.
+
+**Datos viejos de Konys:** `scripts/alinear-adicionales-konys-2026-12.cjs`.
+- Cono 12.000 → 16.000 (19 productos).
+- Michelar frutos rojos 5.000 → 6.900 (4 productos).
+- Agrandar limonada 1.000 → 2.000 (1 producto).
+
+El ensayo en producción dio esos números. Falta correrlo con `--aplicar`. No hay
+otros desfases en la plataforma, salvo el de Extreme House, que no es un error.
+
 ## 2026-12-13 (249) — Falso «Pago procesado (renovación)» de La burguesía: el cierre de garantía se tomaba por pago nuevo (SIN DESPLEGAR)
 
 **Qué pasó (13-dic, 03:26 Bogotá).** Llegó el `PURCHASE_COMPLETE` de

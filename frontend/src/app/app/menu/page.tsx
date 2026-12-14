@@ -2104,7 +2104,12 @@ export default function MenuEditor() {
         <AdicionalesModal
           items={adicionales}
           onClose={() => setShowAdicionales(false)}
-          onChange={loadAdicionales}
+          onChange={() => {
+            // Editar o borrar un adicional cambia también los productos que lo
+            // tienen: sin recargarlos, el editor seguía mostrando el precio viejo.
+            void loadAdicionales();
+            void load(false, menuActivo);
+          }}
           tenantCurrency={tenantCurrency}
           tenantCurrencySymbol={tenantCurrencySymbol}
         />
@@ -2750,11 +2755,14 @@ function AdicionalesModal({
     setBusy(true);
     try {
       if (editingId) {
-        await api(`/catalog/adicionales/${editingId}`, {
+        const r = await api<{ productosActualizados?: number }>(`/catalog/adicionales/${editingId}`, {
           method: 'PATCH',
           body: JSON.stringify(form),
         });
-        toast(t('addonUpdated'), 'success');
+        // El cambio también llega a los productos que ya lo tenían: decir en
+        // cuántos, para que el negocio no tenga que ir a revisarlos uno a uno.
+        const n = r?.productosActualizados ?? 0;
+        toast(n > 0 ? t('addonUpdatedInProducts', { count: n }) : t('addonUpdated'), 'success');
       } else {
         await api('/catalog/adicionales', {
           method: 'POST',
