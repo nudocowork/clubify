@@ -1815,6 +1815,34 @@ export class HotmartService {
         return { ok: true, action: 'ignorado_paga_por_fuera' as const };
       }
     }
+    // Lo mismo sin la marca: un negocio con un PAGO MANUAL cuyo ciclo cubre hoy
+    // ya pagó este período por transferencia, aunque siga con la suscripción de
+    // Hotmart viva (la burguesía, dic-2026: pagó por transferencia el 27-nov y
+    // Hotmart siguió cobrando). Sin esto, el atraso de Hotmart le sumaba mora y
+    // le mandaba «tu pago falló», y al día 6 la cuenta se suspendía con el mes
+    // pagado. Solo el pago MANUAL cuenta: un cobro de Hotmart anterior que
+    // todavía cubra hoy no prueba nada sobre el que está fallando ahora. Cuando
+    // ese ciclo manual termine, el siguiente atraso vuelve a contar normal.
+    if (event === 'PURCHASE_DELAYED') {
+      const vigente = await this.billing
+        .pagoVigente(tenant.id, { soloManual: true })
+        .catch(() => null);
+      if (vigente) {
+        this.logger.log(
+          `Hotmart ${event} ignorado para ${tenant.brandName} (${tenant.id}): tiene un pago manual vigente hasta ${vigente.hasta.toISOString()}.`,
+        );
+        await this.billing
+          .auditLifecycle('subscription.payment_failed_ignored', tenant.id, {
+            gateway: 'HOTMART',
+            event,
+            motivo: 'pago_manual_vigente',
+            pagoManualId: vigente.id,
+            hasta: vigente.hasta.toISOString(),
+          })
+          .catch(() => null);
+        return { ok: true, action: 'ignorado_pago_manual_vigente' as const };
+      }
+    }
     switch (event) {
       case 'PURCHASE_APPROVED':
       case 'PURCHASE_COMPLETE':

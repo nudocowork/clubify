@@ -58,7 +58,11 @@ function negocio(id: string, over: Fila = {}): Fila {
   };
 }
 
-function montar(filas: Fila[], grupo?: { currentPeriodEndDespues: Date | null }) {
+function montar(
+  filas: Fila[],
+  grupo?: { currentPeriodEndDespues: Date | null },
+  opts: { pagoManualVigente?: Record<string, { id: string; hasta: Date }> } = {},
+) {
   const tenants = new Map(filas.map((f) => [f.id, f]));
   const prisma: any = {
     tenant: {
@@ -86,8 +90,17 @@ function montar(filas: Fila[], grupo?: { currentPeriodEndDespues: Date | null })
   const sms: { tenantId: string; plantilla: string }[] = [];
   const correos: { tenantId: string; templateId: string }[] = [];
   const equipo: { kind: string; brandName: string }[] = [];
+  const auditoria: { action: string; tenantId: string; metadata: any }[] = [];
+  const consultasDePagoVigente: any[] = [];
   const billing: any = {
-    auditLifecycle: async () => undefined,
+    auditLifecycle: async (action: string, tenantId: string, metadata: any) => {
+      auditoria.push({ action, tenantId, metadata });
+    },
+    pagoVigente: async (tenantId: string, o: any) => {
+      consultasDePagoVigente.push({ tenantId, ...o });
+      const v = opts.pagoManualVigente?.[tenantId];
+      return v ? { fuente: 'PAGO_MANUAL', externalTxId: v.id, gateway: 'MANUAL', desde: new Date(0), ...v } : null;
+    },
     notifyBillingTeam: async (kind: string, brandName: string) => {
       equipo.push({ kind, brandName });
     },
@@ -123,7 +136,7 @@ function montar(filas: Fila[], grupo?: { currentPeriodEndDespues: Date | null })
   });
   // Los SMS salen con `.then()` sin esperar, como en producción.
   const drenar = () => new Promise((r) => setTimeout(r, 0));
-  return { svc, tenants, sms, correos, equipo, foto, fotoDelGrupo, drenar };
+  return { svc, tenants, sms, correos, equipo, foto, fotoDelGrupo, drenar, auditoria, consultasDePagoVigente };
 }
 
 describe('negocio suelto: «tu pago falló» una vez por episodio', () => {
@@ -226,6 +239,66 @@ describe('negocio suelto: «tu pago falló» una vez por episodio', () => {
       expect(m.equipo).toHaveLength(0);
     },
   );
+
+  // La burguesía (dic-2026): pagó por transferencia el 27-nov sin la marca de
+  // «paga por fuera», y la suscripción de Hotmart seguía viva. Un atraso de
+  // Hotmart con ese mes pagado le sumaba mora y le mandaba «tu pago falló».
+  describe('con un pago manual cuyo ciclo cubre hoy', () => {
+    const vigente = { burguesia: { id: 'pm-27nov', hasta: new Date('2026-12-27T00:00:00Z') } };
+
+    it('el atraso de Hotmart no le suma mora ni le avisa a nadie, y queda en la auditoría', async () => {
+      const m = montar([negocio('burguesia')], undefined, { pagoManualVigente: vigente });
+      const r = await m.svc.runEventLogic('PURCHASE_DELAYED', m.foto('burguesia'), {});
+      await m.drenar();
+      expect(r.action).toBe('ignorado_pago_manual_vigente');
+      const fila = m.tenants.get('burguesia')!;
+      expect(fila.failedPaymentCount).toBe(0);
+      expect(fila.firstFailedAt).toBeNull();
+      expect(m.sms).toHaveLength(0);
+      expect(m.correos).toHaveLength(0);
+      expect(m.equipo).toHaveLength(0);
+      expect(m.auditoria).toEqual([
+        expect.objectContaining({
+          action: 'subscription.payment_failed_ignored',
+          tenantId: 'burguesia',
+          metadata: expect.objectContaining({ motivo: 'pago_manual_vigente', pagoManualId: 'pm-27nov' }),
+        }),
+      ]);
+    });
+
+    it('solo cuenta el pago MANUAL: un cobro anterior de Hotmart no lo salva', async () => {
+      const m = montar([negocio('macondo')]);
+      await m.svc.runEventLogic('PURCHASE_DELAYED', m.foto('macondo'), {});
+      expect(m.consultasDePagoVigente).toEqual([{ tenantId: 'macondo', soloManual: true }]);
+    });
+
+    it('sin pago manual vigente, el atraso cuenta como siempre', async () => {
+      const m = montar([negocio('macondo'), negocio('burguesia')], undefined, { pagoManualVigente: vigente });
+      await m.svc.runEventLogic('PURCHASE_DELAYED', m.foto('macondo'), {});
+      await m.drenar();
+      expect(m.tenants.get('macondo')!.failedPaymentCount).toBe(1);
+      expect(m.sms).toEqual([{ tenantId: 'macondo', plantilla: 'payment_failed' }]);
+    });
+
+    it('si la consulta del pago vigente falla, sigue la regla de siempre', async () => {
+      const m = montar([negocio('macondo')]);
+      m.svc.billing.pagoVigente = async () => {
+        throw new Error('base caída');
+      };
+      await m.svc.runEventLogic('PURCHASE_DELAYED', m.foto('macondo'), {});
+      await m.drenar();
+      expect(m.tenants.get('macondo')!.failedPaymentCount).toBe(1);
+    });
+
+    it('un reembolso sí actúa aunque haya pago manual vigente (ahí el dinero volvió)', async () => {
+      const m = montar([negocio('burguesia')], undefined, { pagoManualVigente: vigente });
+      m.svc.billing.aplicarDevolucion = async () => ({ ingresoMarcado: false, comisiones: 0, cancelacion: null });
+      const r = await m.svc
+        .runEventLogic('PURCHASE_REFUNDED', m.foto('burguesia'), { data: { purchase: { transaction: 'HP1' } } })
+        .catch((e: Error) => ({ action: `lanzó: ${e.message}` }));
+      expect(r.action).not.toBe('ignorado_pago_manual_vigente');
+    });
+  });
 });
 
 describe('grupo: el fallo del cobro llega a CADA negocio del grupo', () => {

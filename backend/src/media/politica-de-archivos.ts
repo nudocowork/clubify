@@ -315,7 +315,7 @@ export const POLITICA = {
   AVISO_EMERGENTE: {
     ...BASE,
     etiqueta: 'avisos emergentes',
-    maxBytesOriginal: 5 * MB,
+    maxBytesOriginal: 20 * MB,
     presupuestoPublico: 120 * KB,
     anchoReferencia: 828,
     anchosVariantes: [640, 828, 1080, 1200],

@@ -31,7 +31,7 @@ export const POLITICA = Object.freeze({
   PAGINA_LIBRO: img({ etiqueta: 'páginas del menú libro', maxBytesOriginal: 15 * MB, ladoMaestro: 2560, formatos: FOTO, admiteAnimacion: false, archivosPorLote: 60, anchosVariantes: [640, 828, 1080, 1200, 1920, 2048], variantesGuardadas: [80, 160] }),
   MINIATURA_LIBRO: img({ etiqueta: 'miniaturas del menú libro', maxBytesOriginal: 1 * MB, ladoMaestro: 160, formatos: FOTO, admiteAnimacion: false, anchosVariantes: [], variantesGuardadas: [80, 160] }),
   PDF_MENU: Object.freeze({ tipo: 'pdf', etiqueta: 'PDF del menú', maxBytesOriginal: 20 * MB, paginasMaximas: 40, archivosPorLote: 1 }),
-  AVISO_EMERGENTE: img({ etiqueta: 'avisos emergentes', maxBytesOriginal: 5 * MB, ladoMaestro: 2048, formatos: FOTO_Y_GIF, admiteAnimacion: true, anchosVariantes: [640, 828, 1080, 1200] }),
+  AVISO_EMERGENTE: img({ etiqueta: 'avisos emergentes', maxBytesOriginal: 20 * MB, ladoMaestro: 2048, formatos: FOTO_Y_GIF, admiteAnimacion: true, anchosVariantes: [640, 828, 1080, 1200] }),
   INFOLINK: img({ etiqueta: 'imágenes del InfoLink', maxBytesOriginal: 8 * MB, ladoMaestro: 2048, formatos: FOTO_Y_GIF, admiteAnimacion: true, anchosVariantes: [640, 1080] }),
   PROMOCION: img({ etiqueta: 'imágenes de promociones', maxBytesOriginal: 5 * MB, ladoMaestro: 2048, formatos: FOTO_Y_GIF, admiteAnimacion: true, anchosVariantes: [640, 1080] }),
   TARJETA_WALLET: img({ etiqueta: 'imágenes de la tarjeta', maxBytesOriginal: 5 * MB, ladoMaestro: 2048, formatos: FOTO, admiteAnimacion: false, anchosVariantes: [] }),

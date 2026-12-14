@@ -308,7 +308,7 @@ Si un producto no se actualizó, es porque en ese producto el extra se editó a 
 
 ## Fotos de productos
 Formatos JPG, PNG, WebP, AVIF o GIF. El producto se recorta en cuadrado y debe pesar máximo 3 MB después del recorte. Las fotos HEIC del iPhone no se aceptan: en el iPhone ve a Ajustes → Cámara → Formatos → «Más compatible», o envíate la foto por WhatsApp y súbela desde ahí. Con la imagen cargada tienes «Ajustar», «Cambiar» y «Quitar».
-Otros límites: portadas 8 MB, logo 2 MB, popups y promociones 5 MB, páginas del menú libro 15 MB.
+Otros límites: portadas 8 MB, logo 2 MB, promociones 5 MB, páginas del menú libro 15 MB, imágenes de avisos emergentes (popups) 20 MB. Aunque se acepten pesadas, recomendamos imágenes livianas (menos de 1 MB) para que el menú y los avisos abran rápido en el celular.
 Si en Safari (iPhone o Mac) la imagen no sube ni se ve que cargue, recarga la página e inténtalo de nuevo; si sigue igual, escríbele al equipo de soporte con una captura.
 
 ## Interruptores del menú público
@@ -345,12 +345,12 @@ El menú público tarda hasta 3 minutos en mostrar los cambios. Espera y recarga
 # Pedidos
 
 ## Cómo funciona el tablero de pedidos
-Menú lateral → «Pedidos». Es un tablero con cuatro columnas: «Nuevos», «Confirmados», «Listos» y «Entregados». Cada pedido avanza con sus botones: «Confirmar» → «Marcar listo» → «Entregado». También puedes arrastrarlo, pero solo a la columna siguiente: no se pueden saltar pasos ni devolverlo («Transición inválida»).
+Menú lateral → «Pedidos». Es un tablero con cuatro columnas: «Nuevos», «Confirmados», «Listos» y «Entregados». Cada pedido avanza con sus botones: «Confirmar» → «Marcar listo» → «Entregado». También puedes arrastrarlo a cualquier columna, hacia adelante o hacia atrás (por ejemplo, de «Nuevos» directo a «Entregados», o devolverlo a «Confirmados» si lo marcaste listo por error). Al cliente solo se le avisa la primera vez que el pedido llega a cada paso: moverlo de ida y vuelta no le manda mensajes repetidos ni le da otro sello.
 Cada tarjeta muestra el tipo (🥡 Recoger, 🍽 Mesa, 🛵 Domicilio) y el estado del pago.
 Arriba tienes el buscador, el filtro por sede, el rango (Hoy, 7d, 30d), «🔔 Sonido», «🍳 Modo cocina», «📋 Historial», «📅 Pedidos agendados», «⤓ CSV» y «+ Nuevo pedido».
 
 ## Cancelar un pedido
-El botón «Cancelar» del tablero no pide confirmación, y un pedido cancelado no se puede reabrir. Desde el detalle del pedido sí pregunta antes. Los cancelados salen del tablero y se consultan en «📋 Historial».
+El botón «Cancelar» del tablero no pide confirmación, y un pedido cancelado no se puede reabrir ni mover de columna. Un pedido que ya está en «Entregados» no se puede cancelar. Desde el detalle del pedido sí pregunta antes. Los cancelados salen del tablero y se consultan en «📋 Historial».
 
 ## Aviso de pedido nuevo
 - En el panel: suena y aparece «🔔 Nuevo pedido». Si no suena, revisa que «🔔 Sonido ON» esté activo en ese dispositivo y toca la página una vez (el navegador bloquea el audio hasta que interactúas).
@@ -407,7 +407,7 @@ El negocio no sube un favicon aparte: el ícono de tu menú público se genera s
 
 ## Subdominio y dominio propio
 Tu negocio tiene un subdominio con tu nombre corto (el slug). Ese nombre queda fijo desde la creación: para cambiarlo, escríbele al equipo de soporte. Cambiar el «Nombre del negocio» en Configuración no cambia el subdominio.
-El dominio propio (por ejemplo, tunegocio.com) no se configura desde el panel: escríbele al equipo de soporte. Te pedirán apuntar el DNS de tu dominio y ellos lo conectan. Con dominio propio, la página principal muestra tu InfoLink y el enlace de reservas usa tu dominio.
+Tu sitio funciona con el dominio de la plataforma y no tienes que configurar nada: no necesitas comprar un dominio. Si quieres personalizarlo con un dominio propio (por ejemplo, tunegocio.com), escríbenos en el grupo o al WhatsApp que aparece en nuestra página oficial. Con dominio propio, la página principal muestra tu InfoLink y el enlace de reservas usa tu dominio.
 
 ## InfoLink
 Menú lateral → «InfoLink». Es una página tipo «link en la biografía» con tus botones (WhatsApp, menú, redes, ubicación, etc.). «Nuevo link» para crear uno; cada uno se puede editar, pausar, duplicar o eliminar, y muestra sus visitas. Guarda con «Guardar». Los cambios pueden tardar hasta 3 minutos en verse.
@@ -539,7 +539,7 @@ El negocio no configura la mensajería en su panel. Si quieres que tus flujos en
 # Plan y pago
 
 ## Ver mi plan y mi próximo cobro
-Configuración → último apartado → «Suscripción →» (o el buscador del panel → «Suscripción»). Ahí ves el estado (activa, pago pendiente, suspendida, cancelada), el próximo cobro, tu plan y lo que incluye. Para precios o un cambio de plan, escríbele al equipo de soporte.
+Configuración → último apartado → «Suscripción →» (o el buscador del panel → «Suscripción»). Ahí ves el estado (activa, pago pendiente, suspendida, cancelada), el próximo cobro, tu plan y lo que incluye. Para precios o un cambio de plan, escríbele al equipo de soporte ANTES de pagar el plan nuevo: ellos hacen el cambio contigo y cancelan el anterior. Si pagas el plan nuevo por tu cuenta, puedes quedar con dos suscripciones cobrándose al mismo tiempo.
 
 ## Activar o pagar la suscripción
 En Suscripción → «Activar suscripción →». Se abre el pago seguro, donde eliges la periodicidad. La suscripción se renueva sola hasta que la canceles. En la aplicación de iPhone no se puede pagar: hazlo desde el panel web.

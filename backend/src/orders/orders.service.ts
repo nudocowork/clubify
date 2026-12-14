@@ -23,6 +23,7 @@ import { PromotionsService } from '../promotions/promotions.service';
 import { AutomationsService } from '../automations/automations.service';
 import { OrdersGateway } from './orders.gateway';
 import { variantUnitPrice } from './variant-price';
+import { horasDelCambio, primeraVezEn, transicionPermitida } from './transiciones-del-tablero';
 import { BrandEmailService } from '../email/brand-email.service';
 import {
   estaAbierto,
@@ -2045,28 +2046,30 @@ export class OrdersService implements OnModuleInit {
     // super admin para mantener consistencia con createInternal.
     await this.assertTenantActive(o.tenantId);
 
-    // Máquina de estados: solo transiciones lógicas. DELIVERED y CANCELLED
-    // son finales. Super admin puede saltarse para casos de soporte.
+    // Máquina de estados. Desde el 2026-12-14 (pedido de Javier) el tablero
+    // deja mover un pedido a CUALQUIER columna —saltar pasos o devolverlo—,
+    // porque en la caja se equivocan de columna y antes quedaban atrapados.
+    // Lo único final es CANCELLED: cancelar revierte sellos y avisa al
+    // domicilio, y reabrir eso no tiene vuelta limpia. Super admin puede
+    // saltarse la regla para casos de soporte.
     if (user.role !== 'SUPER_ADMIN') {
-      const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-        PENDING: ['CONFIRMED', 'CANCELLED'],
-        CONFIRMED: ['READY', 'CANCELLED'],
-        READY: ['DELIVERED', 'CANCELLED'],
-        DELIVERED: [],
-        CANCELLED: [],
-      };
-      if (!VALID_TRANSITIONS[o.status].includes(next)) {
+      if (!transicionPermitida(o.status, next)) {
         throw new BadRequestException(
-          `Transición inválida: ${o.status} → ${next}`,
+          o.status === 'CANCELLED'
+            ? 'Este pedido está cancelado y ya no se puede mover.'
+            : `Transición inválida: ${o.status} → ${next}`,
         );
       }
     }
 
-    const stamp: Record<string, Date | null> = {};
-    if (next === 'CONFIRMED') stamp.confirmedAt = new Date();
-    if (next === 'READY') stamp.readyAt = new Date();
-    if (next === 'DELIVERED') stamp.deliveredAt = new Date();
-    if (next === 'CANCELLED') stamp.cancelledAt = new Date();
+    // Las horas de cada paso se guardan la PRIMERA vez que el pedido llega a
+    // él y no se pisan: al devolverlo y volverlo a avanzar, los reportes de
+    // tiempos siguen midiendo la primera vez, y `primeraVezEn` sabe que ese
+    // paso ya pasó (y no repite sus avisos). Al saltar pasos, los saltados
+    // quedan con la misma hora, como en `entregarDesdeElDomicilio`.
+    const ahora = new Date();
+    const stamp = horasDelCambio(o, next, ahora);
+    const primeraVez = primeraVezEn(o, next);
 
     // ESCRITURA CONDICIONAL: solo si el pedido SIGUE en el estado que leímos.
     //
@@ -2099,7 +2102,14 @@ export class OrdersService implements OnModuleInit {
       );
     }
     const updated = (await this.prisma.order.findUnique({ where: { id } }))!;
-    await this.efectosDelCambioDeEstado(o, next, { actorId: user.id });
+    await this.efectosDelCambioDeEstado(o, next, {
+      actorId: user.id,
+      // Devolver un pedido o llevarlo otra vez a un paso por el que ya pasó
+      // NO repite nada hacia afuera: ni «tu pedido está listo» al cliente, ni
+      // correo, ni automatizaciones, ni sello, ni aviso al domicilio. Ya
+      // salieron la primera vez.
+      soloElCambio: !primeraVez,
+    });
     return updated;
   }
 
@@ -2166,7 +2176,7 @@ export class OrdersService implements OnModuleInit {
       total: Prisma.Decimal | number;
     },
     next: OrderStatus,
-    opts: { actorId: string | null; desdeElDomicilio?: string },
+    opts: { actorId: string | null; desdeElDomicilio?: string; soloElCambio?: boolean },
   ) {
     const id = o.id;
     await this.prisma.orderEvent.create({
@@ -2175,10 +2185,21 @@ export class OrdersService implements OnModuleInit {
         type: next === 'CANCELLED' ? 'CANCELLED' : 'STATUS_CHANGED',
         metadata: opts.desdeElDomicilio
           ? { from: o.status, to: next, via: 'domicilio', por: opts.desdeElDomicilio }
-          : { from: o.status, to: next },
+          : opts.soloElCambio
+            ? { from: o.status, to: next, repetido: true }
+            : { from: o.status, to: next },
         actorId: opts.actorId,
       },
     });
+
+    if (opts.soloElCambio) {
+      // Solo el panel en vivo se entera (para que las otras pantallas muevan
+      // la tarjeta). Ver `setStatus`.
+      this.broadcast(id).catch((e) =>
+        this.logger.warn(`broadcast setStatus order=${id} falló: ${e?.message ?? e}`),
+      );
+      return;
+    }
 
     // Sin ficha no se emite NADA hacia las automatizaciones: son mensajes al
     // cliente y aquí no hay. Es la misma decisión que ya tomó createInternal;
