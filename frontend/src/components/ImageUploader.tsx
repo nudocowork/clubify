@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslations } from 'next-intl';
 import { Icon } from './Icon';
 // La subida (token canónico, progreso, mensajes) vive en `@/lib/subir-archivo`.
@@ -169,7 +170,13 @@ export function ImageUploader({
 
   // ─────────── Render ───────────
   if (cropSrc) {
-    return (
+    // El recortador se pinta en <body>, no dentro del formulario que lo usa.
+    // En Difusión el uploader vive dentro de un modal con backdrop-blur,
+    // animación de escala y scroll propio; en Safari eso hace que un `fixed`
+    // descendiente quede recortado por el scroll del modal o detrás de él, y
+    // la persona elegía la foto y «no pasaba nada» (Samu, 2026-12-14, ya con
+    // 4636d2a7 desplegado). Fuera del modal no hay contenedor que lo encierre.
+    return createPortal(
       <CropperModal
         src={cropSrc}
         aspect={aspect}
@@ -196,7 +203,8 @@ export function ImageUploader({
           if (f) uploadBlob(f, false);
           else setErr(motivo);
         }}
-      />
+      />,
+      document.body,
     );
   }
 

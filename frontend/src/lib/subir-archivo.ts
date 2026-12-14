@@ -156,11 +156,20 @@ export function medirImagen(file: Blob): Promise<{ ancho: number; alto: number }
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new window.Image();
+    // Tope de espera: si el navegador nunca dispara onload ni onerror (formatos
+    // que Safari no sabe abrir), quien llama se quedaba esperando para siempre
+    // y la subida «no hacía nada», sin cargar ni avisar.
+    const tope = window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+      reject(new Error('No se pudo leer la imagen'));
+    }, 10_000);
     img.onload = () => {
+      window.clearTimeout(tope);
       URL.revokeObjectURL(url);
       resolve({ ancho: img.naturalWidth, alto: img.naturalHeight });
     };
     img.onerror = () => {
+      window.clearTimeout(tope);
       URL.revokeObjectURL(url);
       reject(new Error('No se pudo leer la imagen'));
     };

@@ -8,6 +8,26 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-14 (255) — Pop-ups en Safari: el recortador se pinta fuera del modal (SIN DESPLEGAR)
+
+**Síntoma** (Samu, Difusión, Safari, con 4636d2a7 ya en producción): elegía la
+imagen del pop-up y no pasaba nada. No cargaba ni salía ningún mensaje en rojo.
+El servidor no registraba ningún intento.
+
+**Causa probable:** `ImageUploader` reemplaza el campo por el recortador
+(`fixed inset-0`) en el mismo lugar del árbol. En Difusión eso queda dentro de un
+modal con `backdrop-blur`, animación de escala y `overflow-y-auto`. En Safari un
+`fixed` dentro de esos contenedores puede quedar recortado por el scroll del
+modal o detrás de él, así que no se ve.
+
+**Arreglo:**
+- El recortador se pinta con `createPortal(..., document.body)`.
+- `medirImagen` tiene un tope de 10 s. Antes, si Safari nunca disparaba `onload`
+  ni `onerror`, la subida se quedaba esperando para siempre sin avisar.
+
+Verificación: tsc y eslint limpios. **No se probó en Safari** (esta máquina es
+Windows): hay que confirmarlo con Samu después de desplegar el frontend.
+
 ## 2026-12-14 (254) — Tarjetas: el monto mínimo ya acepta cualquier valor (Burra Burger, pesos mexicanos) (SIN DESPLEGAR)
 
 **Pedido** (PDF «MODIFICACIONES CLIENTES (15)»): Burra Burger trabaja en pesos
