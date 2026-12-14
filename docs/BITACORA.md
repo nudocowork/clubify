@@ -8,6 +8,18 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-14 — La app de Android se cerraba al aceptar las notificaciones
+
+Probado en el emulador con el shell de Capacitor 8: al tocar «Permitir»,
+`PushNotifications.register()` lanza `IllegalStateException: Default FirebaseApp
+is not initialized` en el lado nativo y la app se cierra. Falta Firebase
+(`google-services.json`), y el `try/catch` de `registrarPush` no lo atrapa
+porque la excepción no llega a JavaScript.
+
+Arreglo: `registrarPush` (`frontend/src/lib/native-bridge.ts`) ya no pide push
+en Android, y tampoco el permiso. iOS no cambia. **Quitar ese corte** cuando la
+app lleve `google-services.json` y el backend envíe por FCM.
+
 ## 2026-12-14 — Apps: Clubify 1.0 reenviada a Apple; Android sube a Capacitor 8 y ya compila
 
 **Apple:** la 1.0 (build 3) quedó en «Pendiente de revisión» el 14-dic a las
