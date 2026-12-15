@@ -8,6 +8,29 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-15 (258) — Citas: asignar servicios a profesionales (y al revés) (SIN DESPLEGAR)
+
+Commit `51f53350`. **Hay que desplegar el frontend** (el backend no cambia).
+
+PRIMOR BARBER SHOP reportó que no podía asignar servicios a sus profesionales.
+En producción tenía **un solo servicio** (PRIMOR PRO) y Andres y Juan con
+`serviceIds = []` («hace todos»). Con esa convención, desmarcar el último
+servicio dejaba la lista vacía = «todos» otra vez, y con un servicio el chip
+no hacía nada.
+
+- Regla única en `frontend/src/lib/servicios-del-profesional.mjs`, con
+  pruebas en `frontend/scripts/pruebas-servicios-del-profesional.mjs`: nunca
+  deja a un profesional sin servicios (lo explica con un aviso), y si es el
+  único servicio dice que cree más; ignora ids de servicios borrados.
+- Al crear un profesional se eligen sus servicios (el alta manda el nombre y
+  luego un PATCH con `serviceIds`).
+- Pestaña Servicios: debajo de cada servicio, los profesionales activos como
+  chips para marcar quién lo hace.
+- Chips con ✓ / + para que se vea que se pueden tocar.
+- `negocios.md` del asistente actualizado (entra en la próxima recarga).
+
+Para PRIMOR: después de desplegar, tienen que crear sus otros servicios
+(desde el catálogo o a mano) y repartirlos.
 ## 2026-12-14 (257) — Pedidos a cualquier columna, avisos de 20 MB, Hotmart respeta el pago manual y ayuda al día (SIN DESPLEGAR)
 
 Commit `e4d75f73`. **Hay que desplegar backend y frontend.**
