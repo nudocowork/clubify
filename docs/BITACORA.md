@@ -8,6 +8,27 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-15 (260) — Citas: horario general para todos y horario especial por profesional (SIN DESPLEGAR, backend y frontend JUNTOS)
+
+Commit `9e550bd8`.
+
+Regla nueva: un profesional **sin franjas propias usa el horario general** del
+negocio (`providerId = null`); con al menos una franja propia, solo las suyas
+(`backend/src/service-reservations/horario-del-profesional.ts`, usada en
+`getAvailableSlots`). Antes un profesional sin franjas no tenía horas y el
+selector de Horarios ni siquiera ofrecía el general.
+
+Panel → Horarios: «Horario general (todos)» en el selector; cada profesional
+marcado «usa el general» o «horario especial»; «Darle horario especial a X»
+(arranca con copia del general) y «Volver al horario general».
+
+A quién le cambia algo en producción (revisado): solo a **PRIMOR BARBER SHOP**
+(Andres, Juan y Javier sin franjas propias; 7 franjas generales) → al
+desplegar el backend sus 3 profesionales empiezan a ofrecer el horario general.
+NUDO SESSION (Jose y Maria con horario propio) no cambia.
+
+Desplegar backend y frontend. `negocios.md` del asistente actualizado (entra
+en la próxima recarga).
 ## 2026-12-15 (259) — Devolución de Protein Station: lo que falta a Team Closers se descuenta a Nicolás Quintero (APLICADO 2026-12-15 16:21 UTC; Sara avisada)
 
 Team Closers quedaba en -4,10 USD: la comisión de 7,50 de Protein Station
