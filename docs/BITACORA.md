@@ -8,6 +8,23 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-15 (259) — Devolución de Protein Station: lo que falta a Team Closers se descuenta a Nicolás Quintero (SCRIPT LISTO, SIN APLICAR)
+
+Team Closers quedaba en -4,10 USD: la comisión de 7,50 de Protein Station
+(HP0032012122) se le pagó el 23-nov (CORTE-2026-11-15) y su ajuste de -7,50
+seguía pendiente sin nada descontado (verificado: es su único ajuste). Solo
+tiene 3,40 aprobados. Sara (2026-12-15) decidió descontar de una vez en este
+corte lo que falta, a Nicolás Quintero, que responde por ese equipo de closers.
+
+Script `backend/scripts/traspasar-devolucion-protein-a-quintero-2026-12.cjs`
+(simulación OK): el ajuste de Team Closers baja a -3,40 (se compensa con sus
+3,40) y se crea un ajuste de -4,10 a Nicolas Quintero (TAFMPWK5), que el corte
+descuenta al pagarle. AuditLog `COMMISSION_ADJUSTMENT_TRANSFERRED`. **Falta
+correrlo con `--aplicar`**. Caso puntual, no regla automática.
+
+Recarga de la base del asistente: aplicada 2026-12-15 15:58 UTC (108
+actualizadas). Frontend con el arreglo de profesionales: verificado en el
+dominio. La reactivación de La burguesía sigue sin aplicar (REJECTED).
 ## 2026-12-15 (258) — Citas: asignar servicios a profesionales (y al revés) (SIN DESPLEGAR)
 
 Commit `51f53350`. **Hay que desplegar el frontend** (el backend no cambia).
