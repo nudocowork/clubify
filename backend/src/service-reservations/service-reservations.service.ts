@@ -28,6 +28,7 @@ import {
 } from '../integrations/brand-sms-creds.util';
 import { randomBytes } from 'crypto';
 import { horasDeInicio } from './horas-de-inicio';
+import { horarioQueAplica } from './horario-del-profesional';
 
 const APPT_STATUSES = [
   'pending',
@@ -663,8 +664,12 @@ export class ServiceReservationsService {
           : [{ startMin: exc.startMin, endMin: exc.endMin }];
     } else {
       const weekday = weekdayInTz(dateStr, tz);
+      // Profesional sin horario especial → usa el general del negocio.
+      const propias = providerId
+        ? await this.prisma.serviceAvailability.count({ where: { tenantId, providerId } })
+        : 0;
       const av = await this.prisma.serviceAvailability.findMany({
-        where: { tenantId, weekday, providerId: providerId ?? null },
+        where: { tenantId, weekday, providerId: horarioQueAplica(providerId, propias) },
       });
       windows = av.map((a) => ({ startMin: a.startMin, endMin: a.endMin }));
     }

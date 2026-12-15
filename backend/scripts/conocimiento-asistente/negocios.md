@@ -474,6 +474,7 @@ Si sale «Ningún profesional realiza este servicio», asígnaselo a alguien en 
 
 ## Horarios de atención
 Pestaña «Horarios»: por cada día agregas franjas con «+ franja». Para cerrar a mediodía usa dos franjas (por ejemplo, 8:00–12:00 y 14:00–18:00). «⧉ Copiar a…» copia un día a toda la semana, de lunes a viernes o al fin de semana. Termina con «Guardar horarios». Un día sin franjas queda «Cerrado».
+Si tienes profesionales, arriba a la derecha eliges «Horario general (todos)» o un profesional. El horario general aplica a todos los profesionales que no tengan horario especial. Para que uno trabaje en otros días u horas, elígelo y toca «Darle horario especial a …»: empieza con una copia del general, lo ajustas y guardas. Para quitárselo, «Volver al horario general». Si un profesional no va a atender, desactívalo en «Profesionales».
 En «Días cerrados / excepciones» marcas festivos o vacaciones con «Marcar cerrado»; aplica a todo el negocio.
 Los horarios se ofrecen encadenados según la duración del servicio, en la zona horaria del negocio.
 

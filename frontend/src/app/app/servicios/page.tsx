@@ -749,36 +749,63 @@ function ScheduleTab({
   const t = useTranslations('app_services');
   const locale = useLocale();
   const activeProviders = providers.filter((p) => p.isActive);
-  // '' = horario a nivel negocio (cuando no hay profesionales).
+  // '' = horario GENERAL del negocio. Un profesional sin franjas propias usa
+  // ese (backend: horario-del-profesional.ts); con franjas propias, solo las
+  // suyas. Antes el selector no ofrecía el general y cada profesional salía
+  // «Cerrado» aunque el negocio tuviera horario (PRIMOR, 2026-12-15).
   const [selectedProvider, setSelectedProvider] = useState<string>('');
   // Estado local agrupado por día, filtrado por el profesional seleccionado.
   const [rows, setRows] = useState<Avail[]>([]);
   const [saving, setSaving] = useState(false);
   const [exceptions, setExceptions] = useState<Exception[]>([]);
   const [excDate, setExcDate] = useState(todayStr());
+  // El profesional elegido aún usa el general y se le está armando uno propio.
+  const [armandoPropio, setArmandoPropio] = useState(false);
 
-  // Si hay profesionales, por defecto edita el primero; sino, nivel negocio.
+  const tienePropio = (id: string) => availability.some((r) => r.providerId === id);
+  const general = useMemo(() => availability.filter((r) => !r.providerId), [availability]);
+  const nombreElegido = activeProviders.find((p) => p.id === selectedProvider)?.name ?? '';
+  // Profesional que usa el general y no se está editando: solo se muestra.
+  const soloLectura = !!selectedProvider && !tienePropio(selectedProvider) && !armandoPropio;
+
+  // Si el profesional elegido quedó inactivo o se borró, vuelve al general.
   useEffect(() => {
-    if (activeProviders.length > 0 && !selectedProvider) {
-      setSelectedProvider(activeProviders[0].id);
-    }
-    if (activeProviders.length === 0 && selectedProvider) {
+    if (selectedProvider && !activeProviders.some((p) => p.id === selectedProvider)) {
       setSelectedProvider('');
-    }
-    // Si el profesional seleccionado quedó inactivo/borrado, reencuadra.
-    if (
-      selectedProvider &&
-      !activeProviders.some((p) => p.id === selectedProvider)
-    ) {
-      setSelectedProvider(activeProviders[0]?.id ?? '');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [providers]);
 
   useEffect(() => {
-    const pid = selectedProvider || null;
-    setRows(availability.filter((r) => (r.providerId ?? null) === pid));
-  }, [availability, selectedProvider]);
+    setArmandoPropio(false);
+  }, [selectedProvider]);
+
+  useEffect(() => {
+    if (selectedProvider && tienePropio(selectedProvider)) {
+      setRows(availability.filter((r) => r.providerId === selectedProvider));
+    } else {
+      // General, o profesional que usa el general (se ve el general).
+      setRows(general.map((r) => ({ weekday: r.weekday, startMin: r.startMin, endMin: r.endMin })));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availability, selectedProvider, general]);
+
+  async function volverAlGeneral() {
+    if (!confirm(t('backToGeneralConfirm', { name: nombreElegido }))) return;
+    setSaving(true);
+    try {
+      await api('/service-reservations/availability', {
+        method: 'PUT',
+        body: JSON.stringify({ providerId: selectedProvider, rows: [] }),
+      });
+      toast(t('backToGeneralDone', { name: nombreElegido }), 'success');
+      onSaved();
+    } catch (e: any) {
+      toast(e.message ?? t('saveError'), 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
   const loadExc = useCallback(async () => {
     try {
       setExceptions((await api<Exception[]>('/service-reservations/exceptions')) ?? []);
@@ -832,7 +859,15 @@ function ScheduleTab({
           rows: rows.map((r) => ({ weekday: r.weekday, startMin: r.startMin, endMin: r.endMin })),
         }),
       });
-      toast(t('scheduleSaved'), 'success');
+      // Un horario especial sin franjas = vuelve a usar el general (no
+      // «cerrado»): se dice para que no crea que lo dejó sin atender.
+      toast(
+        selectedProvider && rows.length === 0
+          ? t('ownEmptyUsesGeneral', { name: nombreElegido })
+          : t('scheduleSaved'),
+        'success',
+      );
+      setArmandoPropio(false);
       onSaved();
     } catch (e: any) {
       toast(e.message ?? t('saveError'), 'error');
@@ -875,13 +910,60 @@ function ScheduleTab({
               onChange={(e) => setSelectedProvider(e.target.value)}
               className="text-[12px] rounded-[8px] border border-[#dfe3e8] px-2 py-1"
             >
+              <option value="">{t('generalScheduleOption')}</option>
               {activeProviders.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
+                <option key={p.id} value={p.id}>
+                  {p.name} · {tienePropio(p.id) ? t('ownScheduleTag') : t('usesGeneralTag')}
+                </option>
               ))}
             </select>
           )}
         </div>
-        <div className="space-y-2">
+        {activeProviders.length > 0 && (
+          <div
+            className="flex flex-wrap items-center gap-2 rounded-[10px] px-3 py-2 mb-3 text-[12px]"
+            style={{ background: '#f0f9ff', border: '1px solid #bae6fd', color: '#075985' }}
+          >
+            <span className="flex-1 min-w-[200px]">
+              {!selectedProvider
+                ? t('generalScheduleHint')
+                : soloLectura
+                  ? t('providerUsesGeneral', { name: nombreElegido })
+                  : tienePropio(selectedProvider)
+                    ? t('providerHasOwn', { name: nombreElegido })
+                    : t('providerBuildingOwn', { name: nombreElegido })}
+            </span>
+            {soloLectura && (
+              <button
+                onClick={() => setArmandoPropio(true)}
+                className="font-semibold rounded-[8px] px-2.5 py-1 text-white"
+                style={{ background: '#0ea5e9' }}
+              >
+                {t('giveOwnSchedule', { name: nombreElegido })}
+              </button>
+            )}
+            {!!selectedProvider && tienePropio(selectedProvider) && (
+              <button
+                onClick={volverAlGeneral}
+                disabled={saving}
+                className="font-semibold rounded-[8px] px-2.5 py-1"
+                style={{ background: 'white', color: '#0369a1', border: '1px solid #7dd3fc' }}
+              >
+                {t('backToGeneral')}
+              </button>
+            )}
+            {armandoPropio && (
+              <button
+                onClick={() => setArmandoPropio(false)}
+                className="font-semibold"
+                style={{ color: '#64748b' }}
+              >
+                {t('cancelOwn')}
+              </button>
+            )}
+          </div>
+        )}
+        <div className="space-y-2" style={soloLectura ? { opacity: 0.75, pointerEvents: 'none' } : undefined} aria-disabled={soloLectura}>
           {WEEKDAYS.map((n) => (
             <div key={n} className="flex flex-wrap items-center gap-2">
               <div className="w-24 text-sm font-semibold capitalize" style={{ color: '#334155' }}>
@@ -925,9 +1007,15 @@ function ScheduleTab({
         <p className="mt-2 text-[11px]" style={{ color: '#9aa4af' }}>
           {t('scheduleHint')}
         </p>
-        <button onClick={save} disabled={saving} className="mt-3 text-sm font-semibold text-white rounded-[10px] py-2 px-4" style={{ background: '#16a34a', opacity: saving ? 0.6 : 1 }}>
-          {saving ? t('savingSchedule') : t('saveSchedule')}
-        </button>
+        {!soloLectura && (
+          <button onClick={save} disabled={saving} className="mt-3 text-sm font-semibold text-white rounded-[10px] py-2 px-4" style={{ background: '#16a34a', opacity: saving ? 0.6 : 1 }}>
+            {saving
+              ? t('savingSchedule')
+              : selectedProvider
+                ? t('saveOwnSchedule', { name: nombreElegido })
+                : t('saveSchedule')}
+          </button>
+        )}
       </div>
 
       <div className="p-3 rounded-[12px]" style={{ background: 'white', border: '1px solid #e7e9ec' }}>
