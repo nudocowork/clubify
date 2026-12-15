@@ -469,7 +469,7 @@ Si un servicio no está en el catálogo, usa «O crea uno a mano»: nombre, minu
 Si borras el producto del catálogo, el servicio se desactiva pero conserva sus citas.
 
 ## Profesionales
-Pestaña «Profesionales» → nombre → «+ Agregar». En cada profesional marcas los servicios que hace (sin marcar ninguno, hace todos). Con profesionales, cada uno tiene su horario y el cliente elige con quién; sin profesionales, la agenda es una sola para el negocio.
+Pestaña «Profesionales» → nombre → (si tienes varios servicios, toca los que NO hace para quitarlos) → «+ Agregar». Después, en cada profesional tocas los servicios para asignárselos o quitárselos (✓ = lo hace). También puedes hacerlo desde la pestaña «Servicios»: debajo de cada servicio aparecen tus profesionales para marcar quién lo hace. Cada profesional debe hacer al menos un servicio. Si tienes un solo servicio, todos tus profesionales lo hacen: crea más servicios para repartirlos. Con profesionales, cada uno tiene su horario y el cliente elige con quién; sin profesionales, la agenda es una sola para el negocio.
 Si sale «Ningún profesional realiza este servicio», asígnaselo a alguien en esta pestaña.
 
 ## Horarios de atención

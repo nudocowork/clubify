@@ -4,6 +4,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { toast } from '@/components/Toast';
 import { useTranslations, useLocale } from 'next-intl';
+import {
+  alternarServicio,
+  haceElServicio,
+  haceTodos,
+  serviciosAlCrear,
+} from '@/lib/servicios-del-profesional.mjs';
 
 // Fase 2 (PDF245 P7): panel del negocio para Reservas de Servicios (citas).
 // Gestiona servicios, horarios/excepciones y la agenda de citas. Llama a
@@ -191,7 +197,7 @@ export default function ServiciosPage() {
       {loading ? (
         <div className="text-sm" style={{ color: '#9aa4af' }}>{t('loading')}</div>
       ) : tab === 'servicios' ? (
-        <ServicesTab services={services} onChange={loadConfig} />
+        <ServicesTab services={services} providers={providers} onChange={loadConfig} />
       ) : tab === 'profesionales' ? (
         <ProvidersTab providers={providers} services={services} onChange={loadConfig} />
       ) : tab === 'horarios' ? (
@@ -210,12 +216,16 @@ export default function ServiciosPage() {
 // ───────────────────── Tab: Servicios ─────────────────────
 function ServicesTab({
   services,
+  providers,
   onChange,
 }: {
   services: Service[];
+  providers: Provider[];
   onChange: () => void;
 }) {
   const t = useTranslations('app_services');
+  const todos = services.map((s) => s.id);
+  const activos = providers.filter((p) => p.isActive);
   const [name, setName] = useState('');
   const [duration, setDuration] = useState('30');
   const [price, setPrice] = useState('');
@@ -304,7 +314,8 @@ function ServicesTab({
       ) : (
         <div className="space-y-1.5">
           {services.map((s) => (
-            <div key={s.id} className="flex items-center justify-between gap-2 p-3 rounded-[12px]" style={{ background: 'white', border: '1px solid #e7e9ec', opacity: s.isActive ? 1 : 0.6 }}>
+            <div key={s.id} className="p-3 rounded-[12px]" style={{ background: 'white', border: '1px solid #e7e9ec', opacity: s.isActive ? 1 : 0.6 }}>
+            <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-sm font-semibold flex items-center gap-1.5 flex-wrap" style={{ color: '#16241c' }}>
                   {s.name}
@@ -348,6 +359,26 @@ function ServicesTab({
                   {t('delete')}
                 </button>
               </div>
+            </div>
+            {/* Quién lo hace: lo mismo que la pestaña Profesionales, visto
+                desde el servicio. Sin profesionales, la agenda es del negocio. */}
+            {activos.length > 0 && (
+              <div className="mt-2">
+                <div className="text-[11px] mb-1" style={{ color: '#9aa4af' }}>
+                  {t('providersWhoDoIt')}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {activos.map((p) => (
+                    <ChipServicio
+                      key={p.id}
+                      on={haceElServicio(p.serviceIds, s.id, todos)}
+                      label={p.name}
+                      onClick={() => void cambiarServicioDelProfesional(p, s.id, todos, t, onChange)}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
             </div>
           ))}
         </div>
@@ -494,6 +525,54 @@ function DesdeElCatalogo({ services, onChange }: { services: Service[]; onChange
   );
 }
 
+// Chip de servicio/profesional: con ✓ para que se lea como casilla marcada y
+// no como etiqueta decorativa (no se notaba que se podía tocar).
+function ChipServicio({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={on}
+      className="text-[11px] font-semibold rounded-[8px] px-2 py-1"
+      style={
+        on
+          ? { background: '#0ea5e9', color: 'white', border: '1px solid #0ea5e9' }
+          : { background: 'white', color: '#475569', border: '1px dashed #cbd5e1' }
+      }
+    >
+      {on ? '✓ ' : '+ '}
+      {label}
+    </button>
+  );
+}
+
+/**
+ * Marca o desmarca un servicio de un profesional y lo guarda. La usan las dos
+ * pestañas (Profesionales y Servicios) para que la regla sea una sola.
+ */
+async function cambiarServicioDelProfesional(
+  p: Provider,
+  servicioId: string,
+  todos: string[],
+  t: (k: string) => string,
+  despues: () => void,
+) {
+  const r = alternarServicio(p.serviceIds, servicioId, todos);
+  if ('error' in r) {
+    toast(t(r.error === 'unicoServicio' ? 'providerOnlyService' : 'providerNeedsOneService'), 'error');
+    return;
+  }
+  try {
+    await api(`/service-reservations/providers/${p.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ serviceIds: r.serviceIds }),
+    });
+    despues();
+  } catch (e: any) {
+    toast(e.message ?? 'Error', 'error');
+  }
+}
+
 function ProvidersTab({
   providers,
   services,
@@ -507,27 +586,11 @@ function ProvidersTab({
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function patchProvider(id: string, dto: any) {
-    try {
-      await api(`/service-reservations/providers/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(dto),
-      });
-      onChange();
-    } catch (e: any) {
-      toast(e.message ?? 'Error', 'error');
-    }
-  }
-  // Servicios de un profesional: [] = hace todos. Al togglear, normaliza a []
-  // si termina haciendo todos.
+  const todos = services.map((s) => s.id);
+  // Servicios elegidos para el profesional nuevo. Vacío = todos.
+  const [elegidosNuevo, setElegidosNuevo] = useState<string[]>([]);
   function toggleService(p: Provider, sid: string) {
-    const base = p.serviceIds.length === 0 ? services.map((s) => s.id) : p.serviceIds;
-    const next = base.includes(sid)
-      ? base.filter((x) => x !== sid)
-      : [...base, sid];
-    const normalized =
-      services.length > 0 && next.length >= services.length ? [] : next;
-    patchProvider(p.id, { serviceIds: normalized });
+    void cambiarServicioDelProfesional(p, sid, todos, t, () => onChange());
   }
   async function add() {
     if (!name.trim()) {
@@ -536,11 +599,20 @@ function ProvidersTab({
     }
     setBusy(true);
     try {
-      await api('/service-reservations/providers', {
+      const creado = await api<{ id: string }>('/service-reservations/providers', {
         method: 'POST',
         body: JSON.stringify({ name: name.trim() }),
       });
+      // El alta solo recibe el nombre; los servicios van en un segundo paso.
+      const serviceIds = serviciosAlCrear(elegidosNuevo, todos);
+      if (creado?.id && serviceIds.length > 0) {
+        await api(`/service-reservations/providers/${creado.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ serviceIds }),
+        });
+      }
       setName('');
+      setElegidosNuevo([]);
       toast(t('providerAdded'), 'success');
       onChange();
     } catch (e: any) {
@@ -581,6 +653,36 @@ function ProvidersTab({
             {busy ? '…' : t('add')}
           </button>
         </div>
+        {services.length > 1 && (
+          <div className="mt-3">
+            <div className="text-[11px] font-semibold mb-1" style={{ color: '#6b7280' }}>
+              {elegidosNuevo.length === 0 ? t('newProviderServicesAll') : t('newProviderServicesSome')}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {services.map((s) => {
+                const on = elegidosNuevo.length === 0 || elegidosNuevo.includes(s.id);
+                return (
+                  <ChipServicio
+                    key={s.id}
+                    on={on}
+                    label={s.name}
+                    onClick={() => {
+                      const actuales = elegidosNuevo.length === 0 ? todos : elegidosNuevo;
+                      const sig = actuales.includes(s.id)
+                        ? actuales.filter((x) => x !== s.id)
+                        : [...actuales, s.id];
+                      if (sig.length === 0) {
+                        toast(t('providerNeedsOneService'), 'error');
+                        return;
+                      }
+                      setElegidosNuevo(sig.length === todos.length ? [] : sig);
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        )}
         <div className="text-[11px] mt-2" style={{ color: '#9aa4af' }}>
           {t('providersHint')}
         </div>
@@ -592,7 +694,7 @@ function ProvidersTab({
       ) : (
         <div className="space-y-1.5">
           {providers.map((p) => {
-            const doesAll = p.serviceIds.length === 0;
+            const doesAll = haceTodos(p.serviceIds, todos);
             return (
               <div key={p.id} className="p-3 rounded-[12px]" style={{ background: 'white', border: '1px solid #e7e9ec', opacity: p.isActive ? 1 : 0.6 }}>
                 <div className="flex items-center justify-between gap-2">
@@ -610,21 +712,18 @@ function ProvidersTab({
                   <div className="mt-2">
                     <div className="text-[11px] mb-1" style={{ color: '#9aa4af' }}>
                       {doesAll ? t('servicesTheyDoAll') : t('servicesTheyDo')}
+                      {' '}
+                      {services.length > 1 ? t('tapToAssign') : t('onlyOneServiceHint')}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {services.map((s) => {
-                        const on = doesAll || p.serviceIds.includes(s.id);
-                        return (
-                          <button
-                            key={s.id}
-                            onClick={() => toggleService(p, s.id)}
-                            className="text-[11px] font-semibold rounded-[8px] px-2 py-1"
-                            style={on ? { background: '#0ea5e9', color: 'white' } : { background: '#f1f5f9', color: '#334155' }}
-                          >
-                            {s.name}
-                          </button>
-                        );
-                      })}
+                      {services.map((s) => (
+                        <ChipServicio
+                          key={s.id}
+                          on={haceElServicio(p.serviceIds, s.id, todos)}
+                          label={s.name}
+                          onClick={() => toggleService(p, s.id)}
+                        />
+                      ))}
                     </div>
                   </div>
                 )}
