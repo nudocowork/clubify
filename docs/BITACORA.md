@@ -8,6 +8,28 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-17 (261) — Eliminar un cliente ahora deja constancia en el historial (SIN DESPLEGAR, solo backend)
+
+Commit `0c765d0f`.
+
+Caso: Amor Espresso café dice que una clienta (Melissa Grisales) «borró la
+tarjeta» y no se puede registrar de nuevo. En producción no existe con ningún
+nombre: lo más probable es que el negocio la **eliminara** desde el panel. Ese
+borrado es definitivo (ficha, pases, sellos y pedidos) y no dejaba rastro.
+
+- `DELETE /customers/:id` escribe un `AuditLog` `customer.deleted` **dentro de la
+  transacción** del borrado: actor, negocio, nombre, teléfono, correo, y por cada
+  pase la tarjeta, estado, sellos, puntos y visitas. Si el admin estaba
+  suplantando al negocio, queda `suplantadoPor`. Si no se puede escribir, no se
+  borra.
+- Helper `backend/src/customers/cliente-borrado.ts` + 4 pruebas
+  (`cliente-borrado.spec.ts`).
+- Pendiente con Melissa: pedir su celular y el mensaje exacto que le sale al
+  registrarse. Con la ficha borrada, teléfono y correo quedaron libres, así que
+  el formulario debería dejarla. Los sellos que tenía no se recuperan: el negocio
+  se los carga a mano.
+- La opción 2 (borrado suave / restaurable) NO se hizo.
+
 ## 2026-12-15 (260) — Citas: horario general para todos y horario especial por profesional (SIN DESPLEGAR, backend y frontend JUNTOS)
 
 Commit `9e550bd8`.
