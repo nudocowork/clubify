@@ -18,6 +18,7 @@ import {
 import { mismoNumeroDeCliente } from '../passes/passes.service';
 import { telefonoConIndicativo } from '../common/telefono-con-indicativo';
 import { QueueService } from '../jobs/queue.service';
+import { resumenDelClienteBorrado } from './cliente-borrado';
 
 export type CustomerDto = {
   fullName: string;
@@ -538,8 +539,21 @@ export class CustomersService {
    * Order tiene OrderEvent con cascade, así que borrar Order limpia sus events.
    */
   async remove(user: AuthUser, id: string) {
-    await this.get(user, id);
+    const c = await this.get(user, id);
     await this.prisma.$transaction(async (tx) => {
+      // El borrado es definitivo y antes no dejaba rastro: Amor Espresso
+      // eliminó a una clienta (2026-12) y nadie pudo decir quién, cuándo ni
+      // cuántos sellos tenía para devolvérselos. Se escribe DENTRO de la
+      // transacción: si el registro falla, no se borra nada sin constancia.
+      await tx.auditLog.create({
+        data: {
+          actorId: user.id,
+          tenantId: c.tenantId,
+          action: 'customer.deleted',
+          resource: `customer:${id}`,
+          metadata: resumenDelClienteBorrado(c, user.impersonatedBy ?? null),
+        },
+      });
       // Carts y Messages: customerId es nullable → desvincular (preserva
       // estadísticas históricas anonimizadas si las hay).
       await tx.cart.updateMany({
