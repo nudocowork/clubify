@@ -8,6 +8,29 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-21 (262) — Venta de la compañía salió a nombre de Nicolas Rojas: quitada + arreglo (SIN DESPLEGAR, backend y frontend)
+
+SEOUL MEDICINA ESTÉTICA LASER Y SPA (Hotmart HP2942280309, 2026-12-21). Javier
+copió el enlace de pago de la página principal; el preregistro salió sin origen,
+pero el aviso de Hotmart trajo `origin.sck=JTK24H9Z` (Nicolas Rojas) → la red
+server-side creó el ReferralUse `hotmart-src` y una comisión PENDING de US$37,50,
+y salió el SMS «📣 Nueva venta».
+
+- **APLICADO 2026-12-21** (`backend/scripts/quitar-atribucion-seoul-nicolas-2026-12.cjs`):
+  borrado el ReferralUse dc1709f8 y su comisión 1b3326f7 (no estaba pagada).
+  AuditLog `commission.attribution_removed`. SEOUL queda sin afiliado.
+- Causa: `localStorage['clubify:ref']` no vencía nunca y `LandingPricingCheckout`
+  lo pega al `sck`. Ahora `frontend/src/lib/codigo-de-referido.mjs`: vence a los
+  **30 días** desde la última visita con `?ref=`; un código guardado sin fecha
+  (todos los de antes) se trata como vencido. Usado en RefCapture, la página
+  principal, /activar y /prueba. Pruebas: `node scripts/pruebas-codigo-de-referido.mjs`.
+- Backend: `ensureAffiliateAttributionFromSrc` corre **solo en la primera
+  compra**. Antes corría en cada cobro sin afiliado: Hotmart repite el `sck` en
+  las renovaciones, así que habría vuelto a poner a Nicolas el mes siguiente (y
+  deshacía cualquier desasignación manual).
+- Hasta desplegar el BACKEND, una renovación de SEOUL podría re-atribuirla:
+  desplegar antes de su próximo cobro (enero).
+
 ## 2026-12-17 (261) — Eliminar un cliente ahora deja constancia en el historial (SIN DESPLEGAR, solo backend)
 
 Commit `0c765d0f`.
