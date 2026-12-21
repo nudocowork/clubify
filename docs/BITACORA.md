@@ -8,6 +8,19 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-21 (263) — Corrección de la 262: la renovación sigue igual (DESPLEGADO backend y frontend 2026-12-21)
+
+Commit `40715549`. Javier: «en renovación sigue con su afiliado; cuidado
+modificas cosas de más». El candado «solo primera compra» de la 262 se quitó:
+la atribución por `sck` vuelve a correr en cada cobro de un negocio sin afiliado,
+como antes. Lo único nuevo: **no re-atribuye si el negocio tiene un AuditLog
+`commission.attribution_removed`** (afiliado quitado a propósito; hoy solo
+SEOUL). Un negocio con afiliado nunca se tocó.
+
+Verificado tras el despliegue: backend SUCCESS 11:19 (-05) desde copia limpia de
+`40715549`; soyclubify.com y /activar sirven `clubify:ref:at` (vencimiento de 30
+días).
+
 ## 2026-12-21 (262) — Venta de la compañía salió a nombre de Nicolas Rojas: quitada + arreglo (SIN DESPLEGAR, backend y frontend)
 
 SEOUL MEDICINA ESTÉTICA LASER Y SPA (Hotmart HP2942280309, 2026-12-21). Javier
