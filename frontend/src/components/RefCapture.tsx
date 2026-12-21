@@ -1,5 +1,6 @@
 'use client';
 import { useEffect } from 'react';
+import { guardarCodigoDeReferido } from '@/lib/codigo-de-referido.mjs';
 
 /**
  * Captura `?ref=CODIGO`, `?via=slug` y los UTM params desde la URL y los
@@ -22,7 +23,8 @@ export function RefCapture() {
 
       const ref = sp.get('ref');
       if (ref && ref.length >= 4 && ref.length <= 20) {
-        localStorage.setItem('clubify:ref', ref.toUpperCase());
+        // Con fecha: el código vence a los 30 días (ver lib/codigo-de-referido.mjs).
+        guardarCodigoDeReferido(localStorage, ref);
       }
 
       const via = sp.get('via');

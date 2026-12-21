@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { setSession } from '@/lib/api';
 import { useAuthBrand, BrandMark } from '@/components/AuthBrand';
 import { conCodigoDelAfiliado } from '@/lib/enlace-de-pago.mjs';
+import { codigoDeReferidoVigente, guardarCodigoDeReferido } from '@/lib/codigo-de-referido.mjs';
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
 
@@ -86,7 +87,7 @@ function TrialInner() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const refUrl = params.get('ref');
-    const cachedRef = localStorage.getItem('clubify:ref');
+    const cachedRef = codigoDeReferidoVigente(localStorage);
     const winner = refUrl || cachedRef || '';
     if (winner) setRefCode(winner.toUpperCase());
 
@@ -144,7 +145,7 @@ function TrialInner() {
     // /activar lo lee tras el pago y atribuye la venta al referido. Además viaja
     // en la URL, en `sck`: con solo `src` Hotmart no lo devolvía nunca en un
     // checkout (ver lib/enlace-de-pago.mjs).
-    try { if (refCode) localStorage.setItem('clubify:ref', refCode); } catch {}
+    try { if (refCode) guardarCodigoDeReferido(localStorage, refCode); } catch {}
     const url = conCodigoDelAfiliado(effectiveTrialUrl, refCode);
     window.location.href = url;
   }

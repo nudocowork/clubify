@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import { useHidesPurchases } from '@/lib/native';
 import { conCodigoDelAfiliado } from '@/lib/enlace-de-pago.mjs';
+import { codigoDeReferidoVigente } from '@/lib/codigo-de-referido.mjs';
 
 /**
  * Selector de planes tipo checkout en la landing pública (Preview 5).
@@ -119,7 +120,7 @@ export function LandingPricingCheckout({
     try {
       // Con el token de MARCA ya puesto (`wl_<uuid>`) se combinan: el afiliado
       // no se pierde en las compras de marca blanca (caso Taquería, 2026-08-18).
-      url = conCodigoDelAfiliado(url, localStorage.getItem('clubify:ref'));
+      url = conCodigoDelAfiliado(url, codigoDeReferidoVigente(localStorage));
     } catch {
       // Sin acceso a storage → seguimos con la URL cruda.
     }

@@ -10,6 +10,7 @@ import { useAuthBrand, BrandMark, BrandAuthTheme } from '@/components/AuthBrand'
 import { RefCapture } from '@/components/RefCapture';
 import { PhoneInput, paisDelTelefono, telefonoConIndicativo } from '@/components/PhoneInput';
 import { SelectorDePais, paisesEnEspanol } from '@/components/SelectorDePais';
+import { codigoDeReferidoVigente, olvidarCodigoDeReferido } from '@/lib/codigo-de-referido.mjs';
 import {
   BUSINESS_CATEGORIES,
   DEFAULT_CATEGORY_SLUG,
@@ -328,7 +329,7 @@ function ActivarInner() {
     try {
       const sp = new URLSearchParams(window.location.search);
       const deLaUrl = sp.get('ref');
-      const cachedRef = deLaUrl || localStorage.getItem('clubify:ref');
+      const cachedRef = deLaUrl || codigoDeReferidoVigente(localStorage);
       if (cachedRef) setRefCode(cachedRef.trim().toUpperCase());
     } catch {}
   }, []);
@@ -397,7 +398,7 @@ function ActivarInner() {
       try {
         // Limpiamos las keys de atribución + plan elegido post-signup —
         // ya quedaron atadas a este tenant en el backend.
-        localStorage.removeItem('clubify:ref');
+        olvidarCodigoDeReferido(localStorage);
         localStorage.removeItem('clubify:via');
         localStorage.removeItem('clubify:utm');
         localStorage.removeItem('clubify:referer');

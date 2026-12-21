@@ -101,6 +101,16 @@ describe('el webhook atribuye la venta al afiliado del sck', () => {
     expect(creados[0].referralCodeId).toBe('code-nicolas');
   });
 
+  it('en una renovación no vuelve a poner un afiliado que se quitó (SEOUL)', async () => {
+    const { svc, creados } = montar();
+    await svc.ensureAffiliateAttributionFromSrc(
+      'seoul',
+      { event: 'PURCHASE_APPROVED', data: { purchase: { transaction: 'HP2', origin: { sck: 'BGXM2QWQ' } } } },
+      false,
+    );
+    expect(creados).toHaveLength(0);
+  });
+
   it('sin código en el pago no atribuye a nadie', async () => {
     const { svc, creados } = montar();
     await svc.ensureAffiliateAttributionFromSrc('habibi', { event: 'PURCHASE_APPROVED', data: { purchase: { transaction: 'HP1040851171' } } });
