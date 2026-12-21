@@ -8,6 +8,25 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-21 (264) — La página principal se traduce completa (SIN DESPLEGAR, solo frontend)
+
+Javier: al traducir soyclubify.com quedaban partes en español. Todo lo visible
+de `src/app/page.tsx` y de FidelizacionBanner, HeroBanner, InfoLinksBanner,
+HeroTrio, LandingPricingCheckout y TestimonialsCarousel pasa por next-intl,
+namespace `landing` (141 claves, iguales en es/en/pt). Grupos nuevos: contact,
+loyalty_banner, menu_banner, infolinks_banner, hero_mock, testimonials, pricing,
+faq; `footer` ampliado; `stats` ya existía y ahora se usa.
+
+- Español a «tú» (quitado el voseo «Elegí», «pasá»); «300 m»; FAQ 3 reescrita.
+- Nombres propios y productos de los menús de ejemplo NO se traducen.
+- Los nombres de plan solo se traducen si son los de Clubify (Mensual…); los de
+  una marca blanca se muestran tal cual.
+- Los mismos componentes usan /informacion, /fideliso, /sellea: ahora también
+  cambian de idioma (en español se ven igual).
+- OJO al editar `messages/*.json`: tienen claves duplicadas en otros namespaces;
+  parsear y reescribir el archivo entero las borra. Se editó solo el bloque.
+- No se probó en el navegador.
+
 ## 2026-12-21 (263) — Corrección de la 262: la renovación sigue igual (DESPLEGADO backend y frontend 2026-12-21)
 
 Commit `40715549`. Javier: «en renovación sigue con su afiliado; cuidado
