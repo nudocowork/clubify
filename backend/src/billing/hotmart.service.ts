@@ -908,14 +908,7 @@ export class HotmartService {
   private async ensureAffiliateAttributionFromSrc(
     tenantId: string,
     payload: HotmartWebhookPayload,
-    esPrimeraCompra = true,
   ): Promise<void> {
-    // SOLO en la primera compra. Hotmart repite el `sck` de la compra original
-    // en cada renovación: si alguien le quitó el afiliado al negocio (porque la
-    // venta era de la compañía y el código venía de un navegador con un
-    // `clubify:ref` viejo — SEOUL, 2026-12-21), el cobro del mes siguiente se lo
-    // volvía a poner, comisión incluida, sin que nadie lo notara.
-    if (!esPrimeraCompra) return;
     const existing = await this.prisma.referralUse.findFirst({
       where: {
         tenantId,
@@ -924,6 +917,18 @@ export class HotmartService {
       select: { id: true },
     });
     if (existing) return; // ya atribuido — no tocar
+
+    // Si al negocio se le QUITÓ el afiliado a propósito, no se le vuelve a
+    // poner. Hotmart repite el `sck` de la compra original en cada renovación:
+    // a SEOUL (2026-12-21, venta de la compañía con un código viejo del
+    // navegador) el cobro de enero le habría devuelto a Nicolas Rojas, con
+    // comisión. Solo ese caso: un negocio sin afiliado que nunca lo tuvo sigue
+    // pudiendo recuperarlo en la renovación, como siempre.
+    const quitadoAProposito = await this.prisma.auditLog.findFirst({
+      where: { tenantId, action: 'commission.attribution_removed' },
+      select: { id: true },
+    });
+    if (quitadoAProposito) return;
 
     // De TODAS las rutas donde Hotmart puede devolverlo (solo mirar `tracking`
     // dejó esta red de seguridad sin atribuir una sola venta en su vida), y
@@ -2497,7 +2502,7 @@ export class HotmartService {
     // como "landing"), lo recuperamos del `src` que el checkout del afiliado
     // manda a Hotmart. Corre ANTES de generar la comisión para que los
     // generadores encuentren el ReferralUse recién creado.
-    await this.ensureAffiliateAttributionFromSrc(tenant.id, payload, isFirstHotmartPurchase).catch((e) =>
+    await this.ensureAffiliateAttributionFromSrc(tenant.id, payload).catch((e) =>
       this.logger.warn(
         `[ATTR] fallo atribución server-side: ${(e as Error).message}`,
       ),

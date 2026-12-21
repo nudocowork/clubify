@@ -56,9 +56,10 @@ describe('dónde viene el código de origen en el pago', () => {
 });
 
 describe('el webhook atribuye la venta al afiliado del sck', () => {
-  function montar() {
+  function montar(opts: { quitado?: boolean } = {}) {
     const creados: any[] = [];
     const prisma: any = {
+      auditLog: { findFirst: async () => (opts.quitado ? { id: 'a1' } : null) },
       referralUse: {
         findFirst: async () => null,
         create: async ({ data }: any) => {
@@ -101,13 +102,12 @@ describe('el webhook atribuye la venta al afiliado del sck', () => {
     expect(creados[0].referralCodeId).toBe('code-nicolas');
   });
 
-  it('en una renovación no vuelve a poner un afiliado que se quitó (SEOUL)', async () => {
-    const { svc, creados } = montar();
-    await svc.ensureAffiliateAttributionFromSrc(
-      'seoul',
-      { event: 'PURCHASE_APPROVED', data: { purchase: { transaction: 'HP2', origin: { sck: 'BGXM2QWQ' } } } },
-      false,
-    );
+  it('no vuelve a poner un afiliado que se le quitó a propósito (SEOUL)', async () => {
+    const { svc, creados } = montar({ quitado: true });
+    await svc.ensureAffiliateAttributionFromSrc('seoul', {
+      event: 'PURCHASE_APPROVED',
+      data: { purchase: { transaction: 'HP2', origin: { sck: 'BGXM2QWQ' } } },
+    });
     expect(creados).toHaveLength(0);
   });
 
