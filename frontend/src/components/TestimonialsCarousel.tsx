@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 
 type Video = { id: string; name: string };
 
@@ -17,6 +18,7 @@ const RESUME_AFTER_MS = 9000;
  * layout. Client component: page.tsx es server.
  */
 export function TestimonialsCarousel({ videos }: { videos: Video[] }) {
+  const t = useTranslations('landing.testimonials');
   const railRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const activeRef = useRef(0);
@@ -103,7 +105,7 @@ export function TestimonialsCarousel({ videos }: { videos: Video[] }) {
         {/* Flechas (solo desktop) */}
         <button
           type="button"
-          aria-label="Anterior"
+          aria-label={t('prev')}
           onClick={() => userGo(active - 1)}
           className="hidden md:grid place-items-center absolute left-0 -translate-x-1/2 top-[38%] -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-white border border-line shadow-md text-ink/70 hover:text-brand hover:border-brand/40 transition disabled:opacity-30"
           disabled={active === 0}
@@ -112,7 +114,7 @@ export function TestimonialsCarousel({ videos }: { videos: Video[] }) {
         </button>
         <button
           type="button"
-          aria-label="Siguiente"
+          aria-label={t('next')}
           onClick={() => userGo(active + 1)}
           className="hidden md:grid place-items-center absolute right-0 translate-x-1/2 top-[38%] -translate-y-1/2 z-10 w-11 h-11 rounded-full bg-white border border-line shadow-md text-ink/70 hover:text-brand hover:border-brand/40 transition disabled:opacity-30"
           disabled={active === videos.length - 1}
@@ -133,7 +135,7 @@ export function TestimonialsCarousel({ videos }: { videos: Video[] }) {
               <div className="w-full aspect-video bg-black">
                 <iframe
                   src={`https://www.youtube-nocookie.com/embed/${v.id}`}
-                  title={`Testimonio ${v.name}`}
+                  title={t('video_title', { name: v.name })}
                   className="w-full h-full"
                   style={{ border: 0 }}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
@@ -156,7 +158,7 @@ export function TestimonialsCarousel({ videos }: { videos: Video[] }) {
           <button
             key={v.id}
             type="button"
-            aria-label={`Ir al testimonio ${i + 1}`}
+            aria-label={t('go_to', { n: i + 1 })}
             onClick={() => userGo(i)}
             className={`h-2 rounded-full transition-all ${
               i === active ? 'w-6 bg-brand' : 'w-2 bg-line hover:bg-brand/40'

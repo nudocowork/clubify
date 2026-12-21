@@ -6,6 +6,7 @@
 // en una nueva pestaña.
 
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 
 function Phone({
   width = 220,
@@ -124,6 +125,9 @@ export function InfoLinksBanner({
   hideCtas?: boolean;
 } = {}) {
   const showDemos = demos.length > 0;
+  const t = useTranslations('landing.infolinks_banner');
+  // Los demos por defecto son de Clubify y su título se traduce; los que pasa
+  // una marca llegan ya escritos y se respetan tal cual.
   return (
     <>
       <style>{`
@@ -144,13 +148,11 @@ export function InfoLinksBanner({
               InfoLinks
             </div>
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-[1.05]">
-              Tu InfoLink se crea en{' '}
-              <span className="text-brand">menos de 2 minutos</span>
+              {t('title_pre')}{' '}
+              <span className="text-brand">{t('title_highlight')}</span>
             </h2>
             <p className="text-mute text-sm sm:text-base mt-4 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-              Comparte el link en tu bio de Instagram, WhatsApp y QR de mesa.
-              Adentro: menú, eventos, promociones, ubicación, redes y tarjeta
-              de fidelización — todo en un solo lugar.
+              {t('subtitle')}
             </p>
 
             {!hideCtas && (
@@ -159,7 +161,7 @@ export function InfoLinksBanner({
                 href="#precios"
                 className="inline-flex items-center justify-center px-6 sm:px-7 py-3 sm:py-3.5 rounded-full bg-ink text-white font-semibold shadow-md hover:opacity-90 transition text-sm sm:text-base"
               >
-                Ver planes y comenzar
+                {t('cta')}
               </Link>
             </div>
             )}
@@ -178,7 +180,11 @@ export function InfoLinksBanner({
                   floatDelay={d.floatDelay}
                   brandName={d.brandName}
                   demoHref={d.demoHref}
-                  title={d.title}
+                  title={
+                    demos === CLUBIFY_DEMOS
+                      ? t('iframe_title', { brand: d.brandName })
+                      : d.title
+                  }
                 />
               ))}
             </div>
@@ -206,6 +212,7 @@ function InfolinkCard({
   demoHref: string;
   title: string;
 }) {
+  const t = useTranslations('landing.infolinks_banner');
   return (
     <div className="flex flex-col items-center gap-3">
       <div
@@ -240,10 +247,10 @@ function InfolinkCard({
         target="_blank"
         rel="noreferrer"
         className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-ink hover:text-brand transition"
-        title={`Abrir el InfoLink real de ${brandName}`}
+        title={t('open_title', { brand: brandName })}
       >
         <span className="text-mute font-medium">{brandName}</span>
-        <span className="text-brand">· Ver ejemplo →</span>
+        <span className="text-brand">{t('see_example')}</span>
       </a>
     </div>
   );

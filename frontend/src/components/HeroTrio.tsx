@@ -6,6 +6,8 @@
 // Patrón anti-bug: outer div lleva el transform (posición/rotación) y un
 // wrapper <Float> interno solo anima translateY — así no se pisan transforms.
 
+import { useTranslations } from 'next-intl';
+
 function Phone({
   width = 280,
   children,
@@ -67,6 +69,7 @@ const POSTRES = [
 ];
 
 function ScreenMenuCarousel() {
+  const t = useTranslations('landing.hero_mock');
   return (
     <div>
       <div className="relative h-24" style={{ background: 'linear-gradient(135deg, #C97B5F, #6B3E2A)' }}>
@@ -78,8 +81,8 @@ function ScreenMenuCarousel() {
       </div>
       <div className="px-3 pt-2.5">
         <div className="flex items-baseline justify-between mb-1.5">
-          <h2 className="font-bold text-xs">⭐ Recomendados</h2>
-          <span className="text-[9px] text-brand font-semibold">Ver →</span>
+          <h2 className="font-bold text-xs">{t('recommended')}</h2>
+          <span className="text-[9px] text-brand font-semibold">{t('see_all')}</span>
         </div>
         <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-3 px-3">
           {PRODS.map((p) => (
@@ -95,8 +98,8 @@ function ScreenMenuCarousel() {
       </div>
       <div className="px-3 mt-2">
         <div className="flex items-baseline justify-between mb-1.5">
-          <h2 className="font-bold text-xs">🍰 Postres</h2>
-          <span className="text-[9px] text-brand font-semibold">Ver →</span>
+          <h2 className="font-bold text-xs">{t('desserts')}</h2>
+          <span className="text-[9px] text-brand font-semibold">{t('see_all')}</span>
         </div>
         <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-3 px-3">
           {POSTRES.map((p) => (
@@ -115,6 +118,7 @@ function ScreenMenuCarousel() {
 }
 
 function ScreenWalletInstalled() {
+  const t = useTranslations('landing.hero_mock');
   return (
     <div className="bg-[#f2f2f7] h-full">
       <div className="px-4 pt-3 pb-2 flex items-center justify-between">
@@ -126,7 +130,7 @@ function ScreenWalletInstalled() {
       </div>
       <div className="px-3 mt-3 relative">
         <div className="absolute left-3 right-3 h-12 rounded-2xl shadow-md" style={{ background: '#3B82F6', top: 0 }}>
-          <div className="px-3 py-2 text-white text-[9px] font-semibold">💳 Visa Débito</div>
+          <div className="px-3 py-2 text-white text-[9px] font-semibold">{t('debit_card')}</div>
         </div>
         <div
           className="relative rounded-2xl shadow-2xl text-white p-3 mt-7"
@@ -138,7 +142,7 @@ function ScreenWalletInstalled() {
               <div className="font-semibold text-[11px]">Café del Día</div>
             </div>
             <div className="text-right">
-              <div className="text-[7px] uppercase tracking-widest opacity-75">Sellos</div>
+              <div className="text-[7px] uppercase tracking-widest opacity-75">{t('stamps')}</div>
               <div className="font-bold text-xs">7/10</div>
             </div>
           </div>
@@ -154,12 +158,12 @@ function ScreenWalletInstalled() {
           </div>
           <div className="grid grid-cols-2 gap-1 mt-2 text-[7px]">
             <div>
-              <div className="opacity-75 uppercase">Titular</div>
+              <div className="opacity-75 uppercase">{t('holder')}</div>
               <div className="font-semibold">RICARDO PÉREZ</div>
             </div>
             <div className="text-right">
-              <div className="opacity-75 uppercase">Premio</div>
-              <div className="font-semibold">1 café gratis</div>
+              <div className="opacity-75 uppercase">{t('reward')}</div>
+              <div className="font-semibold">{t('reward_value')}</div>
             </div>
           </div>
           <div className="bg-white rounded px-2 py-1.5 mt-2 flex items-center justify-center gap-[1.5px]">
@@ -169,44 +173,45 @@ function ScreenWalletInstalled() {
           </div>
           <div className="text-center text-[7px] tracking-widest mt-0.5 text-white/80">CDD-RP-7847</div>
         </div>
-        <div className="text-center text-[9px] text-mute mt-3">Toca tu pase para usarlo</div>
+        <div className="text-center text-[9px] text-mute mt-3">{t('tap_pass')}</div>
       </div>
     </div>
   );
 }
 
 function ScreenMetrics() {
+  const t = useTranslations('landing.hero_mock');
   return (
     <div className="px-3 pb-3 pt-1">
-      <div className="text-[9px] uppercase tracking-wider text-mute font-semibold">Esta semana</div>
+      <div className="text-[9px] uppercase tracking-wider text-mute font-semibold">{t('this_week')}</div>
       <div className="text-base font-bold mt-0.5">Café del Día</div>
 
       <div className="bg-gradient-to-br from-brand-400 to-brand-700 rounded-2xl p-3 text-white mt-2.5">
-        <div className="text-[9px] uppercase tracking-wider opacity-90">Ingresos 7d</div>
+        <div className="text-[9px] uppercase tracking-wider opacity-90">{t('revenue_7d')}</div>
         <div className="text-2xl font-black mt-0.5">$3.4M</div>
         <div className="text-[10px] opacity-90 flex items-center gap-1 mt-1">
           <span>↑ 18%</span>
-          <span className="opacity-70">vs semana anterior</span>
+          <span className="opacity-70">{t('vs_last_week')}</span>
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-1.5 mt-2">
         <div className="bg-bg2 rounded-lg p-1.5">
-          <div className="text-[8px] uppercase text-mute font-semibold">Pedidos</div>
+          <div className="text-[8px] uppercase text-mute font-semibold">{t('orders')}</div>
           <div className="text-sm font-bold">142</div>
         </div>
         <div className="bg-bg2 rounded-lg p-1.5">
-          <div className="text-[8px] uppercase text-mute font-semibold">Ticket</div>
+          <div className="text-[8px] uppercase text-mute font-semibold">{t('ticket')}</div>
           <div className="text-sm font-bold">$24K</div>
         </div>
         <div className="bg-bg2 rounded-lg p-1.5">
-          <div className="text-[8px] uppercase text-mute font-semibold">Sellos</div>
+          <div className="text-[8px] uppercase text-mute font-semibold">{t('stamps')}</div>
           <div className="text-sm font-bold">87</div>
         </div>
       </div>
 
       <div className="bg-bg2/50 rounded-lg p-2.5 mt-2">
-        <div className="text-[9px] uppercase tracking-wider text-mute font-semibold mb-1.5">Pedidos por día</div>
+        <div className="text-[9px] uppercase tracking-wider text-mute font-semibold mb-1.5">{t('orders_per_day')}</div>
         <svg viewBox="0 0 140 50" className="w-full h-12">
           <defs>
             <linearGradient id="herotrio-grad" x1="0" x2="0" y1="0" y2="1">
@@ -229,13 +234,13 @@ function ScreenMetrics() {
           ))}
         </svg>
         <div className="flex justify-between text-[7px] text-mute mt-1 px-0.5">
-          {['L', 'M', 'M', 'J', 'V', 'S', 'D', 'L'].map((d, i) => (
+          {t('weekdays').split(',').map((d, i) => (
             <span key={i}>{d}</span>
           ))}
         </div>
       </div>
 
-      <div className="text-[9px] uppercase tracking-wider text-mute font-semibold mt-2 mb-1">Más vendidos</div>
+      <div className="text-[9px] uppercase tracking-wider text-mute font-semibold mt-2 mb-1">{t('top_sellers')}</div>
       <div className="space-y-1">
         {[
           { name: 'Cappuccino', n: 42, pct: 90 },

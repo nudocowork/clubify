@@ -4,6 +4,7 @@
 // 2 badges flotantes ("Multilenguaje", "Rotación de productos").
 
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 
 type MenuItem = { name: string; price: string; img: string };
 
@@ -29,6 +30,7 @@ function MenuPhone({
   items: MenuItem[];
   brandName?: string;
 }) {
+  const t = useTranslations('landing.menu_banner');
   const height = (width * 640) / 320;
   // Duplicamos los items 2x para que el scroll loop sea seamless
   const loopItems = [...items, ...items];
@@ -48,10 +50,10 @@ function MenuPhone({
         </div>
         {/* Tabs */}
         <div className="absolute top-9 inset-x-0 h-7 bg-black/95 z-10 flex items-center gap-3 px-3 text-[9px]">
-          <span className="text-white font-semibold">Cárnes</span>
-          <span className="text-white/60">Pollo</span>
-          <span className="text-white/60">Pastas</span>
-          <span className="text-white/60">Sopas</span>
+          <span className="text-white font-semibold">{t('tab_meat')}</span>
+          <span className="text-white/60">{t('tab_chicken')}</span>
+          <span className="text-white/60">{t('tab_pasta')}</span>
+          <span className="text-white/60">{t('tab_soup')}</span>
         </div>
         {/* Lista con auto-scroll */}
         <div className="pt-16 px-2 h-full overflow-hidden">
@@ -115,6 +117,8 @@ export function HeroBanner({
 }) {
   const items = menuItems && menuItems.length > 0 ? menuItems : DEFAULT_MENU_ITEMS;
   const brand = brandName ?? 'cluvi';
+  const t = useTranslations('landing.menu_banner');
+  const tHero = useTranslations('landing.hero');
   return (
     <>
       <style>{`
@@ -132,13 +136,11 @@ export function HeroBanner({
           {/* Columna izquierda: título + CTAs */}
           <div className="text-center lg:text-left">
             <h2 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.05]">
-              Menús digitales con{' '}
-              <span className="text-brand">inteligencia artificial</span>
+              {t('title_pre')}{' '}
+              <span className="text-brand">{t('title_highlight')}</span>
             </h2>
             <p className="text-mute text-sm sm:text-base lg:text-lg mt-4 sm:mt-5 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-              Tu menú vive en el iPhone de tu cliente. Foto + variantes +
-              traducción automática + rotación de los más vendidos. Cero
-              imprenta, cero fricción.
+              {t('subtitle')}
             </p>
             {!hideCtas && (
             <div className="flex flex-col sm:flex-row flex-wrap justify-center lg:justify-start gap-3 mt-6 sm:mt-8">
@@ -146,7 +148,7 @@ export function HeroBanner({
                 href="#precios"
                 className="inline-flex items-center justify-center px-6 sm:px-7 py-3 sm:py-3.5 rounded-full bg-ink text-white font-semibold shadow-md hover:opacity-90 transition text-sm sm:text-base"
               >
-                Ver plan y empezar
+                {tHero('cta_start_now')}
               </Link>
               <a
                 href={demoLink ?? 'https://soyclubify.lat/demo'}
@@ -154,7 +156,7 @@ export function HeroBanner({
                 rel="noreferrer"
                 className="inline-flex items-center justify-center gap-2 px-6 sm:px-7 py-3 sm:py-3.5 rounded-full bg-white text-ink border-2 border-ink/90 font-semibold hover:bg-ink/5 transition text-sm sm:text-base"
               >
-                Agendar una Demo
+                {tHero('cta_demo')}
               </a>
               {/* Email/Instagram CTAs movidos al footer para no competir
                   visualmente con los CTAs primarios del hero
@@ -209,7 +211,7 @@ export function HeroBanner({
               style={{ animation: 'clb-badge-float 4s ease-in-out infinite' }}
             >
               <span>🌐</span>
-              Multilenguaje
+              {t('badge_multilang')}
             </div>
 
             {/* Badge: Rotación de productos (abajo izq) */}
@@ -220,7 +222,7 @@ export function HeroBanner({
               }}
             >
               <span>🍽</span>
-              Rotación de productos
+              {t('badge_rotation')}
             </div>
           </div>
         </div>

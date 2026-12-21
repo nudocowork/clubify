@@ -6,6 +6,7 @@
 // "Apple Wallet" y "Google Wallet".
 
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 
 const TOTAL_STAMPS = 10;
 
@@ -18,6 +19,7 @@ function WalletPassPhone({
   delayS?: number;
   variant?: 'apple' | 'google';
 }) {
+  const t = useTranslations('landing.loyalty_banner');
   const height = (width * 640) / 320;
   // Tarjeta wallet visual: header con logo, strip, grid de sellos, footer QR
   return (
@@ -49,7 +51,7 @@ function WalletPassPhone({
               variant === 'apple' ? 'text-white/70' : 'text-black/60'
             }`}
           >
-            Listo ✓
+            {t('wallet_ready')}
           </span>
         </div>
 
@@ -68,12 +70,12 @@ function WalletPassPhone({
                 Nudo Cowork
               </div>
               <div className="text-white font-bold text-[14px] mt-0.5 leading-tight">
-                Tarjeta de café
+                {t('card_title')}
               </div>
             </div>
             <div className="bg-white/15 backdrop-blur rounded-md px-2 py-1">
               <div className="text-white/70 text-[7px] uppercase tracking-wider font-semibold leading-none">
-                Sellos
+                {t('stamps')}
               </div>
               <div className="text-white font-bold text-[14px] leading-none mt-0.5">
                 <span
@@ -119,7 +121,7 @@ function WalletPassPhone({
           <div className="absolute bottom-3 inset-x-3 flex items-end justify-between">
             <div>
               <div className="text-white/70 text-[7px] uppercase tracking-wider font-semibold leading-none">
-                Titular
+                {t('holder')}
               </div>
               <div className="text-white text-[10px] font-semibold mt-0.5">
                 María López
@@ -157,6 +159,8 @@ export function FidelizacionBanner({
   waLink: 'https://wa.me/573189367158',
   demoLink: 'https://soyclubify.lat/demo',
 }) {
+  const t = useTranslations('landing.loyalty_banner');
+  const tHero = useTranslations('landing.hero');
   return (
     <>
       <style>{`
@@ -198,26 +202,17 @@ export function FidelizacionBanner({
           <div className="text-center lg:text-left">
             <div className="inline-flex items-center gap-2 bg-white border border-line text-xs font-semibold px-3 py-1.5 rounded-full mb-5">
               <span className="w-1.5 h-1.5 rounded-full bg-brand" />
-              Fidelización digital
+              {t('badge')}
             </div>
             <h2 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.05]">
-              Tarjetas de fidelización en{' '}
-              <span className="text-brand">Apple y Google Wallet</span>
+              {t('title_pre')}{' '}
+              <span className="text-brand">{t('title_highlight')}</span>
             </h2>
             <p className="text-mute text-sm sm:text-base lg:text-lg mt-4 sm:mt-5 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-              Haz que tus clientes vuelvan más seguido con sellos, cupones y
-              recompensas automáticas directamente en su celular. Cero apps,
-              cero tarjetas plásticas perdidas.
+              {t('subtitle')}
             </p>
             <ul className="mt-6 grid sm:grid-cols-2 gap-2.5 max-w-xl mx-auto lg:mx-0 text-sm text-ink/80">
-              {[
-                '📱 Disponible Apple Wallet y Google Wallet',
-                '⭐ Sellos automáticos al escanear',
-                '📍 GeoPush a 300mts del local',
-                '🎂 Mensajes de cumpleaños',
-                '🎁 Recompensas configurables',
-                '👥 Base de datos de tus clientes',
-              ].map((f) => (
+              {(['f1', 'f2', 'f3', 'f4', 'f5', 'f6'] as const).map((k) => t(k)).map((f) => (
                 <li key={f} className="flex items-center gap-2">
                   <span>{f}</span>
                 </li>
@@ -229,7 +224,7 @@ export function FidelizacionBanner({
                 href="#precios"
                 className="inline-flex items-center justify-center px-6 sm:px-7 py-3 sm:py-3.5 rounded-full bg-ink text-white font-semibold shadow-md hover:opacity-90 transition text-sm sm:text-base"
               >
-                Ver plan y empezar
+                {tHero('cta_start_now')}
               </Link>
               <a
                 href={demoLink ?? 'https://soyclubify.lat/demo'}
@@ -237,7 +232,7 @@ export function FidelizacionBanner({
                 rel="noreferrer"
                 className="inline-flex items-center justify-center gap-2 px-6 sm:px-7 py-3 sm:py-3.5 rounded-full bg-white text-ink border-2 border-ink/90 font-semibold hover:bg-ink/5 transition text-sm sm:text-base"
               >
-                Agendar una Demo
+                {tHero('cta_demo')}
               </a>
             </div>
             )}
@@ -308,7 +303,7 @@ export function FidelizacionBanner({
                 transformOrigin: 'top center',
               }}
               role="img"
-              aria-label="Notificación push de ejemplo de Nudo Cowork"
+              aria-label={t('push_aria')}
             >
               <div className="flex items-start gap-2.5">
                 {/* Icono app */}
@@ -327,14 +322,14 @@ export function FidelizacionBanner({
                       Nudo Cowork
                     </div>
                     <div className="text-[9px] text-black/40 font-medium flex-none">
-                      ahora
+                      {t('push_time')}
                     </div>
                   </div>
                   <div className="text-[12px] font-semibold text-black leading-tight mt-0.5">
-                    📍 Estás cerca, ¡pasá por tu café!
+                    {t('push_title')}
                   </div>
                   <div className="text-[10px] text-black/60 leading-tight mt-0.5">
-                    Te faltan 3 sellos para tu próximo gratis.
+                    {t('push_body')}
                   </div>
                 </div>
               </div>
@@ -347,13 +342,13 @@ export function FidelizacionBanner({
                 animation: 'clb-wallet-float 5s ease-in-out 0.5s infinite',
               }}
               role="img"
-              aria-label="Vista de geofence de Nudo Cowork"
+              aria-label={t('geofence_aria')}
             >
               {/* Header */}
               <div className="px-3 py-2 flex items-center gap-1.5 border-b border-black/5">
                 <span className="text-[11px]">📡</span>
                 <span className="text-[10px] font-semibold text-black/80 uppercase tracking-wider">
-                  GeoPush activo
+                  {t('geopush_active')}
                 </span>
               </div>
               {/* Mapa fake */}

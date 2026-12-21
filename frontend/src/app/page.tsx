@@ -26,13 +26,16 @@ const LOGOS = [
 ];
 
 // Default fallback. Los valores reales vienen del Setting `landing.stats`
-// (editables desde /admin/branding sin redeploy).
+// (editables desde /admin/branding sin redeploy). Las etiquetas salen de
+// `landing.stats.*` para que cambien con el idioma; el admin solo edita cifras.
 const STATS_FALLBACK = [
-  { value: '+150', label: 'Negocios activos en LATAM' },
-  { value: '+30K', label: 'Clientes con tarjeta wallet' },
-  { value: '50K', label: 'Pedidos procesados / mes' },
-  { value: '4.9 / 5', label: 'Calificación de dueños' },
-];
+  { value: '+150', labelKey: 'businesses' },
+  { value: '+30K', labelKey: 'wallet_customers' },
+  { value: '50K', labelKey: 'orders' },
+  { value: '4.9 / 5', labelKey: 'rating' },
+] as const;
+
+const FAQ_ITEMS = [1, 2, 3, 4, 5, 6, 7] as const;
 
 type SalesContact = {
   whatsapp: string | null;
@@ -139,7 +142,21 @@ async function fetchBranding(): Promise<BrandingPublic> {
 }
 
 export default async function Landing() {
-  const [branding, nudoMenuItems, activeBusinesses, plans, tHeader, tHero, tLogos] = await Promise.all([
+  const [
+    branding,
+    nudoMenuItems,
+    activeBusinesses,
+    plans,
+    tHeader,
+    tHero,
+    tLogos,
+    tStats,
+    tContact,
+    tTestimonials,
+    tPricing,
+    tFaq,
+    tFooter,
+  ] = await Promise.all([
     fetchBranding(),
     fetchNudoMenuItems(),
     fetchActiveBusinesses(),
@@ -147,16 +164,22 @@ export default async function Landing() {
     getTranslations('landing.header'),
     getTranslations('landing.hero'),
     getTranslations('landing.logos'),
+    getTranslations('landing.stats'),
+    getTranslations('landing.contact'),
+    getTranslations('landing.testimonials'),
+    getTranslations('landing.pricing'),
+    getTranslations('landing.faq'),
+    getTranslations('landing.footer'),
   ]);
   // Marquee: negocios reales activos si hay; si no, el placeholder.
   const marqueeNames = activeBusinesses.length > 0 ? activeBusinesses : LOGOS;
   const { sales, stats, landingLogoUrl } = branding;
+  const waText = encodeURIComponent(tContact('wa_message'));
   const waLink = sales.whatsapp
-    ? `https://wa.me/${sales.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent('Hola, quiero saber más de Clubify')}`
-    : 'https://wa.me/573189367158?text=' +
-      encodeURIComponent('Hola, quiero saber más de Clubify');
+    ? `https://wa.me/${sales.whatsapp.replace(/\D/g, '')}?text=${waText}`
+    : 'https://wa.me/573189367158?text=' + waText;
   const mailLink = sales.email
-    ? `mailto:${sales.email}?subject=${encodeURIComponent('Quiero saber más de Clubify')}`
+    ? `mailto:${sales.email}?subject=${encodeURIComponent(tContact('email_subject'))}`
     : 'mailto:Soyclubify@gmail.com';
   const igLink = sales.instagram ?? 'https://www.instagram.com/clubify.oficial';
   // CTAs de "Agendar una Demo" — link fijo al embed de Calendly, NO al
@@ -167,10 +190,10 @@ export default async function Landing() {
 
   // Stats: usa lo seteado en admin si está, sino el fallback hardcoded.
   const STATS = [
-    { value: stats.businesses || STATS_FALLBACK[0].value, label: STATS_FALLBACK[0].label },
-    { value: stats.walletCustomers || STATS_FALLBACK[1].value, label: STATS_FALLBACK[1].label },
-    { value: stats.orders || STATS_FALLBACK[2].value, label: STATS_FALLBACK[2].label },
-    { value: stats.rating || STATS_FALLBACK[3].value, label: STATS_FALLBACK[3].label },
+    { value: stats.businesses || STATS_FALLBACK[0].value, label: tStats(STATS_FALLBACK[0].labelKey) },
+    { value: stats.walletCustomers || STATS_FALLBACK[1].value, label: tStats(STATS_FALLBACK[1].labelKey) },
+    { value: stats.orders || STATS_FALLBACK[2].value, label: tStats(STATS_FALLBACK[2].labelKey) },
+    { value: stats.rating || STATS_FALLBACK[3].value, label: tStats(STATS_FALLBACK[3].labelKey) },
   ];
   return (
     <main className="min-h-screen bg-white text-ink">
@@ -378,10 +401,10 @@ export default async function Landing() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="text-center mb-12 max-w-2xl mx-auto">
             <div className="text-xs uppercase tracking-[0.18em] text-brand font-semibold mb-3">
-              Lo que dicen
+              {tTestimonials('eyebrow')}
             </div>
             <h2 className="text-3xl md:text-5xl font-bold tracking-tight leading-[1.1]">
-              Nuestros clientes
+              {tTestimonials('title')}
             </h2>
           </div>
           <TestimonialsCarousel
@@ -398,14 +421,13 @@ export default async function Landing() {
       <section id="precios" className="py-24">
         <div className="mx-auto max-w-3xl px-4 sm:px-6 text-center">
           <div className="text-xs uppercase tracking-[0.18em] text-brand font-semibold mb-3">
-            Precios
+            {tPricing('eyebrow')}
           </div>
           <h2 className="text-3xl md:text-5xl font-bold tracking-tight leading-[1.1]">
-            Precios claros · sin sorpresas
+            {tPricing('title')}
           </h2>
           <p className="text-mute mt-4 text-lg">
-            Elegí el plan que mejor se ajusta a tu negocio. Pago seguro y
-            activación inmediata.
+            {tPricing('subtitle')}
           </p>
           <div className="mt-9 flex justify-center">
             <LandingPricingCheckout plans={plans} />
@@ -418,43 +440,17 @@ export default async function Landing() {
         <div className="mx-auto max-w-3xl px-4 sm:px-6">
           <div className="text-center mb-10">
             <div className="text-xs uppercase tracking-[0.18em] text-brand font-semibold mb-3">
-              Preguntas frecuentes
+              {tFaq('eyebrow')}
             </div>
             <h2 className="text-3xl md:text-5xl font-bold tracking-tight">
-              Lo que casi todos preguntan
+              {tFaq('title')}
             </h2>
           </div>
           <div className="space-y-3">
-            {[
-              {
-                q: '¿Cuánto pago y en qué moneda?',
-                a: 'Desde USD 68/mes en el plan mensual. Tenemos también Trimestral, Semestral y Anual con descuento por compromiso (el Anual te sale en USD ~42/mes equivalente). Te mostramos el equivalente en tu moneda local (COP, MXN, ARS, BRL, etc.) al cambio del día. Sin contratos — cancelas cuando quieras desde tu panel.',
-              },
-              {
-                q: '¿Mis clientes necesitan descargar una app?',
-                a: 'No, los clientes no necesitan descargar ninguna APP. Las tarjetas se instalan directamente en su Wallet del teléfono (Apple Wallet en iPhone, Google Wallet en Android). Cero fricción.',
-              },
-              {
-                q: '¿Funciona para negocios con pocos clientes o recién abiertos?',
-                a: 'Sin duda. Un programa de fidelización al iniciar un negocio te ayuda a crear comunidad desde el primer momento, ayudando así a crecer la marca y las ventas.',
-              },
-              {
-                q: '¿Cómo se procesa el pago?',
-                a: 'Procesamos los pagos a través de una pasarela de pago segura ampliamente usada en LATAM. Acepta tarjeta de crédito, débito y métodos locales (PSE, Mercado Pago, etc.) según tu país.',
-              },
-              {
-                q: '¿Qué pasa con mis datos si decido cancelar?',
-                a: 'Te exportamos todo: clientes, menú, pedidos, tarjetas. Mantenemos tu información disponible para descarga durante 30 días después de cancelar.',
-              },
-              {
-                q: '¿Hay costos extras?',
-                a: 'No. Pedidos, tarjetas, automatizaciones y clientes son ilimitados con tu suscripción. Sin comisiones por transacción.',
-              },
-              {
-                q: '¿Funciona si no soy técnico?',
-                a: 'Sí. El setup inicial son 5 pasos visuales. No tienes que escribir código ni configurar servidores. Si te trabas, escríbenos por WhatsApp.',
-              },
-            ].map((item) => (
+            {FAQ_ITEMS.map((n) => ({
+              q: tFaq(`q${n}`),
+              a: tFaq(`a${n}`),
+            })).map((item) => (
               <details
                 key={item.q}
                 className="group bg-white rounded-xl border border-line transition hover:border-ink/20"
@@ -472,12 +468,12 @@ export default async function Landing() {
             ))}
           </div>
           <div className="text-center text-xs text-mute mt-6">
-            ¿Otra pregunta?{' '}
+            {tFaq('other_question')}{' '}
             <a
               href={waLink}
               className="text-brand hover:underline"
             >
-              Escríbenos por WhatsApp
+              {tFooter('contact_whatsapp')}
             </a>
           </div>
         </div>
@@ -502,8 +498,7 @@ export default async function Landing() {
                 )}
               </div>
               <p className="text-mute text-sm leading-relaxed max-w-xs">
-                La plataforma todo-en-uno para negocios locales en LATAM.
-                Pedidos, fidelización, CRM y automatización en una sola cuenta.
+                {tFooter('description')}
               </p>
               <div className="flex gap-2 mt-4 flex-wrap">
                 <a
@@ -518,7 +513,7 @@ export default async function Landing() {
                   href={mailLink ?? 'mailto:Soyclubify@gmail.com'}
                   className="text-xs bg-bg2 text-ink px-3 py-1.5 rounded-pill hover:bg-line"
                 >
-                  ✉ Email
+                  ✉ {tFooter('contact_email')}
                 </a>
                 {igLink && (
                   <a
@@ -536,38 +531,38 @@ export default async function Landing() {
                     >
                       <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z" />
                     </svg>
-                    Instagram
+                    {tFooter('contact_instagram')}
                   </a>
                 )}
               </div>
             </div>
             <div>
-              <div className="font-semibold mb-3 text-[13px]">Producto</div>
+              <div className="font-semibold mb-3 text-[13px]">{tFooter('col_product')}</div>
               <ul className="space-y-2 text-mute">
-                <li><a href="#clientes" className="hover:text-ink">Clientes</a></li>
-                <li><a href="#precios" className="hover:text-ink">Precios</a></li>
+                <li><a href="#clientes" className="hover:text-ink">{tFooter('link_customers')}</a></li>
+                <li><a href="#precios" className="hover:text-ink">{tFooter('link_pricing')}</a></li>
               </ul>
             </div>
             <div>
-              <div className="font-semibold mb-3 text-[13px]">Crece</div>
+              <div className="font-semibold mb-3 text-[13px]">{tFooter('col_grow')}</div>
               <ul className="space-y-2 text-mute">
-                <li><Link href="/refer" className="hover:text-ink">Referidos</Link></li>
-                <li><Link href="/#precios" className="hover:text-ink">Empezar ahora</Link></li>
-                <li><Link href="/login" className="hover:text-ink">Ingresar</Link></li>
+                <li><Link href="/refer" className="hover:text-ink">{tFooter('link_referrals')}</Link></li>
+                <li><Link href="/#precios" className="hover:text-ink">{tFooter('link_start')}</Link></li>
+                <li><Link href="/login" className="hover:text-ink">{tFooter('link_login')}</Link></li>
               </ul>
             </div>
             <div>
-              <div className="font-semibold mb-3 text-[13px]">Legal</div>
+              <div className="font-semibold mb-3 text-[13px]">{tFooter('col_legal')}</div>
               <ul className="space-y-2 text-mute">
-                <li><Link href="/legal/terms" className="hover:text-ink">Términos</Link></li>
-                <li><Link href="/legal/privacy" className="hover:text-ink">Privacidad</Link></li>
+                <li><Link href="/legal/terms" className="hover:text-ink">{tFooter('link_terms')}</Link></li>
+                <li><Link href="/legal/privacy" className="hover:text-ink">{tFooter('link_privacy')}</Link></li>
               </ul>
             </div>
           </div>
           <div className="border-t border-line mt-10 pt-6 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-mute">
-            <div>© 2025 Clubify</div>
+            <div>{tFooter('copyright', { year: new Date().getFullYear() })}</div>
             <div className="flex items-center gap-3">
-              <span>Pagos seguros con tarjeta</span>
+              <span>{tFooter('secure_payments')}</span>
             </div>
           </div>
         </div>

@@ -1,5 +1,6 @@
 'use client';
 import { useState, type ReactNode } from 'react';
+import { useTranslations } from 'next-intl';
 import { useHidesPurchases } from '@/lib/native';
 import { conCodigoDelAfiliado } from '@/lib/enlace-de-pago.mjs';
 import { codigoDeReferidoVigente } from '@/lib/codigo-de-referido.mjs';
@@ -39,6 +40,16 @@ export type LandingPlan = {
 
 const MENSUAL_PRICE_FALLBACK = 68;
 
+// Nombres por defecto de los planes de Clubify (los de `LANDING_PLAN_DEFAULTS`).
+// Solo esos se traducen: una marca blanca que bautizó sus planes los ve tal
+// cual los escribió, en cualquier idioma.
+const DEFAULT_PLAN_NAMES: Record<PlanId, string> = {
+  mensual: 'Mensual',
+  trimestral: 'Trimestral',
+  semestral: 'Semestral',
+  anual: 'Anual',
+};
+
 function fmtUSD(n: number): string {
   return `${Math.round(n)} USD`;
 }
@@ -74,11 +85,13 @@ export function LandingPricingCheckout({
   // return para no romper el orden de hooks entre renders.
   const sinCompras = useHidesPurchases();
   const [selected, setSelected] = useState<PlanId>(initialPlan);
+  const t = useTranslations('landing.pricing');
+  const planName = (p: LandingPlan) =>
+    p.name === DEFAULT_PLAN_NAMES[p.id] ? t(`plan_names.${p.id}`) : p.name;
   if (sinCompras) {
     return (
       <div className="rounded-2xl bg-bg2 px-5 py-6 text-center text-sm text-mute leading-relaxed">
-        Los planes se contratan desde el panel web. Si ya tienes cuenta, inicia
-        sesión para entrar.
+        {t('ios_notice')}
       </div>
     );
   }
@@ -129,9 +142,9 @@ export function LandingPricingCheckout({
 
   return (
     <div className="max-w-md mx-auto bg-white rounded-2xl border border-line2 p-5 sm:p-6 shadow-sm">
-      <h3 className="text-base font-bold">Elige tu plan</h3>
+      <h3 className="text-base font-bold">{t('choose_plan')}</h3>
       <p className="text-xs text-mute mt-1">
-        Pago seguro · activación inmediata.
+        {t('secure_instant')}
       </p>
 
       <div className="mt-5 space-y-2.5">
@@ -171,21 +184,21 @@ export function LandingPricingCheckout({
               </div>
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-sm flex items-center gap-2 flex-wrap">
-                  {p.name}
+                  {planName(p)}
                   {p.id === 'anual' && (
                     <span className="text-[9px] uppercase tracking-wider font-bold bg-brand text-white px-1.5 py-0.5 rounded">
-                      Mejor precio
+                      {t('best_price')}
                     </span>
                   )}
                 </div>
                 <div className="text-[11px] text-mute mt-0.5">
-                  {fmtUSDDec(perMonth)} / mes
+                  {t('per_month', { amount: fmtUSDDec(perMonth) })}
                   {save > 0 && (
                     <>
                       {' '}
                       ·{' '}
                       <span className="text-brand font-semibold">
-                        ahorras {fmtUSD(save)}
+                        {t('you_save', { amount: fmtUSD(save) })}
                       </span>
                     </>
                   )}
@@ -203,7 +216,7 @@ export function LandingPricingCheckout({
         {/* Instalación: fee original tachado + PRECIO PROMOCIONAL en mayúscula. */}
         {hasInstall && (
           <div className="flex justify-between items-baseline mb-2 text-sm">
-            <span className="text-mute">Costo de instalación</span>
+            <span className="text-mute">{t('install_cost')}</span>
             <span>
               {planPaysInstall ? (
                 <>
@@ -214,25 +227,29 @@ export function LandingPricingCheckout({
                   )}
                   {showPromo && (
                     <span className="text-[10px] font-bold uppercase tracking-wider text-brand mr-1.5">
-                      Precio promocional
+                      {t('promo_price')}
                     </span>
                   )}
                   <span className="font-semibold">{fmtUSD(installCharge)}</span>
                 </>
               ) : (
-                <span className="font-semibold text-brand">Incluida</span>
+                <span className="font-semibold text-brand">{t('included')}</span>
               )}
             </span>
           </div>
         )}
         <div className="flex justify-between items-baseline mb-1">
-          <span className="text-sm text-mute">Total hoy</span>
+          <span className="text-sm text-mute">{t('total_today')}</span>
           <span className="text-2xl font-bold">{fmtUSD(totalToday)}</span>
         </div>
         {/* Desglose cuando se cobra instalación (ej. $80 plan + $100 instalación). */}
         {planPaysInstall && (
           <div className="text-[11px] text-mute mb-3">
-            {fmtUSD(plan.price)} {plan.name.toLowerCase()} + {fmtUSD(installCharge)} instalación
+            {t('breakdown', {
+              planPrice: fmtUSD(plan.price),
+              planName: planName(plan).toLowerCase(),
+              installPrice: fmtUSD(installCharge),
+            })}
           </div>
         )}
         {!planPaysInstall && <div className="mb-3" />}
@@ -242,21 +259,20 @@ export function LandingPricingCheckout({
             onClick={goToCheckout}
             className="inline-flex items-center justify-center w-full bg-brand text-white font-semibold py-3.5 rounded-pill hover:opacity-95 transition cursor-pointer touch-manipulation [-webkit-tap-highlight-color:transparent] active:scale-[0.98]"
           >
-            Continuar al pago →
+            {t('continue')}
           </button>
         ) : (
           <button
             type="button"
             disabled
             className="inline-flex items-center justify-center w-full bg-mute/30 text-mute font-semibold py-3.5 rounded-pill cursor-not-allowed"
-            title="Próximamente — pendiente configurar el link de pago"
+            title={t('soon_title')}
           >
-            Próximamente
+            {t('soon')}
           </button>
         )}
         <div className="text-center text-[11px] text-mute mt-3">
-          {footnote ??
-            'Pago seguro con Hotmart. Apenas pagas, creas tu cuenta en 1 minuto.'}
+          {footnote ?? t('footnote')}
         </div>
       </div>
     </div>
