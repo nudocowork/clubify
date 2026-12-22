@@ -8,6 +8,18 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-22 (265) — Vista previa del push igual a como llega al iPhone (SIN DESPLEGAR, solo frontend)
+
+**Qué pidió el cliente (Altieri):** en el panel el título del push se veía en negrita y al teléfono llegaba en texto plano.
+
+**Causa:** el aviso del iPhone lo genera Apple Wallet al cambiar el campo `lastMessage` del pase (`título\ncuerpo`). Apple solo pone en negrita el nombre del negocio; el resto es texto plano y no hay forma de darle formato. La vista previa del panel (`PushPreview` y la muestra de la sección de logo) pintaba el título en negrita: prometía algo que el teléfono no hace.
+
+**Cambio (dbb1d696):** la vista previa muestra arriba el nombre del negocio en negrita y debajo título y cuerpo en texto plano, como en el iPhone. Debajo, una línea explica que el aviso llega sin negritas (clave `app_notifications.previewPlainHint` en es/en/pt). No toca el envío ni el backend.
+
+**Descartado:** poner el título con letras «negrita» de Unicode (𝗖𝗼𝗻𝗼𝗰𝗲…). No existen con tilde ni eñe («café», «montaña» se rompen), los lectores de pantalla las deletrean y algunos teléfonos las muestran como cuadros.
+
+**Pendiente:** desplegar frontend (`node scripts/desplegar.cjs frontend`).
+
 ## 2026-12-21 (264) — La página principal se traduce completa (SIN DESPLEGAR, solo frontend)
 
 Javier: al traducir soyclubify.com quedaban partes en español. Todo lo visible
