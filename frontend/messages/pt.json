@@ -1837,6 +1837,7 @@
     "invalidDate": "Data inválida",
     "invalidTime": "Hora inválida",
     "iphonePreview": "Pré-visualização no iPhone",
+    "previewPlainHint": "No iPhone o aviso chega sem negrito: em cima vai o nome do seu negócio e o seu título aparece como a primeira linha do texto.",
     "lastDispatch": "· Último envio:",
     "loadingRules": "Carregando regras…",
     "locationLink": "📍 Localização",
