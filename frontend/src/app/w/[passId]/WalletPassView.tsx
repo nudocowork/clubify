@@ -212,6 +212,8 @@ export function WalletPassView({
       stampContourColor={data.card.stampContourColor}
       centerBgColor={data.card.centerBgColor}
       logoBgColor={data.card.logoBgColor}
+      textColor={data.card.textColor ?? null}
+      labelColor={data.card.labelColor ?? null}
       logoShape={data.card.logoShape}
       // En una alianza, los beneficios vivos: «10% de descuento · Bebida
       // gratis». `card.rewardText` es el relleno «Beneficios de <empresa>» que

@@ -36,6 +36,8 @@ export type CardDto = {
   stampContourColor?: string | null;
   centerBgColor?: string | null;
   logoBgColor?: string | null;
+  textColor?: string | null;
+  labelColor?: string | null;
   logoShape?: string | null;
   stampBgType?: 'GRADIENT' | 'SOLID' | 'IMAGE';
   stampBgImageUrl?: string | null;
@@ -110,6 +112,8 @@ export class CardsService {
     'stampContourColor',
     'centerBgColor',
     'logoBgColor',
+    'textColor',
+    'labelColor',
     'logoShape',
     'stampBgType',
     'stampBgImageUrl',
@@ -160,9 +164,20 @@ export class CardsService {
    * que escriben el color —el asistente, la edición y la API— y una
    * comprobación en el navegador no cubre las otras dos.
    */
-  private gateColorDeCredencial(tipo: string | undefined, dto: Partial<CardDto>) {
-    if (tipo !== 'INFO' || !dto.primaryColor) return;
-    const motivo = motivoParaRechazarElColor(dto.primaryColor);
+  private gateColorDeCredencial(
+    tipo: string | undefined,
+    dto: Partial<CardDto>,
+    guardado?: { primaryColor: string; textColor: string | null },
+  ) {
+    if (tipo !== 'INFO') return;
+    // Desde que el texto se puede cambiar, cambiar SOLO el texto también puede
+    // dejar la credencial ilegible: se mide el par resultante, no el campo
+    // que llegó.
+    if (!dto.primaryColor && !('textColor' in dto)) return;
+    const fondo = dto.primaryColor ?? guardado?.primaryColor;
+    if (!fondo) return;
+    const texto = 'textColor' in dto ? dto.textColor ?? null : guardado?.textColor ?? null;
+    const motivo = motivoParaRechazarElColor(fondo, texto);
     if (motivo) throw new BadRequestException(motivo);
   }
 
@@ -296,6 +311,8 @@ export class CardsService {
         stampContourColor: dto.stampContourColor ?? undefined,
         centerBgColor: dto.centerBgColor ?? undefined,
         logoBgColor: dto.logoBgColor ?? undefined,
+        textColor: dto.textColor ?? undefined,
+        labelColor: dto.labelColor ?? undefined,
         logoShape: dto.logoShape ?? undefined,
         // Wallet V3 — tarjetas NUEVAS nacen con color uniforme (SOLID, default
         // del schema); las existentes quedaron en GRADIENT por la migración.
@@ -359,7 +376,10 @@ export class CardsService {
       }
     }
     await this.gateCardWalletFeatures(existing.tenantId, dto);
-    this.gateColorDeCredencial(dto.type ?? existing.type, dto);
+    this.gateColorDeCredencial(dto.type ?? existing.type, dto, {
+      primaryColor: existing.primaryColor,
+      textColor: (existing as { textColor?: string | null }).textColor ?? null,
+    });
     this.gateTopeDelCarton(dto.type ?? existing.type, dto);
 
     // NO se puede convertir una credencial en otra cosa, ni al revés.
@@ -397,6 +417,8 @@ export class CardsService {
       'stampContourColor',
       'centerBgColor',
       'logoBgColor',
+      'textColor',
+      'labelColor',
       'logoShape',
       'stampBgImageUrl',
       'stampIconImageUrl',

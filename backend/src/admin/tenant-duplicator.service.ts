@@ -368,6 +368,8 @@ export class TenantDuplicatorService {
             stampInactiveColor: c.stampInactiveColor ?? null,
             stampContourColor: c.stampContourColor ?? null,
             centerBgColor: c.centerBgColor ?? null,
+            textColor: c.textColor ?? null,
+            labelColor: c.labelColor ?? null,
             stampBgType: c.stampBgType,
             stampBgImageUrl: c.stampBgImageUrl ?? null,
             stripStyle: (c.stripStyle as any) ?? undefined,

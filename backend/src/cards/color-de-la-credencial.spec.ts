@@ -79,3 +79,20 @@ describe('el color de fondo de una credencial', () => {
     expect(motivoParaRechazarElColor('#00FF00')).not.toBeNull();
   });
 });
+
+describe('color de texto elegido por el negocio (2026-12-23)', () => {
+  it('un fondo claro con texto oscuro ya se puede guardar', () => {
+    expect(motivoParaRechazarElColor('#FFFFFF', '#111111')).toBeNull();
+    expect(contrasteConElTexto('#FFFFFF', '#000000')).toBeCloseTo(21, 0);
+  });
+
+  it('texto y fondo parecidos se rechazan con un motivo que nombra el texto', () => {
+    expect(motivoParaRechazarElColor('#000000', '#222222')).toMatch(/color del texto/);
+  });
+
+  it('sin texto elegido (o ilegible) sigue midiendo contra el blanco', () => {
+    expect(motivoParaRechazarElColor('#FFFFFF', null)).toMatch(/demasiado claro/);
+    expect(motivoParaRechazarElColor('#FFFFFF', 'no es color')).toMatch(/demasiado claro/);
+    expect(motivoParaRechazarElColor('#000000', null)).toBeNull();
+  });
+});

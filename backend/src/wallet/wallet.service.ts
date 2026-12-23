@@ -362,9 +362,15 @@ export class WalletService implements OnModuleDestroy {
       // del todo vacía y sin nada que diga de quién es la credencial. Ahí el
       // nombre escrito es lo único que hay, y se queda.
       ...(info && candidates.length > 0 ? {} : { logoText: brandName }),
-      foregroundColor: 'rgb(255,255,255)',
+      // Texto configurable por tarjeta (2026-12-23). Sin elegir = el blanco y
+      // el crema de siempre, para no cambiar ninguna tarjeta ya instalada.
+      foregroundColor: (pass.card as { textColor?: string | null }).textColor
+        ? this.hexToRgb((pass.card as { textColor?: string | null }).textColor!)
+        : 'rgb(255,255,255)',
       backgroundColor: this.hexToRgb(pass.card.primaryColor),
-      labelColor: 'rgb(245,241,232)',
+      labelColor: (pass.card as { labelColor?: string | null }).labelColor
+        ? this.hexToRgb((pass.card as { labelColor?: string | null }).labelColor!)
+        : 'rgb(245,241,232)',
       webServiceURL: `${process.env.API_URL ?? 'https://api.soyclubify.com'}/api/wallet/apple`,
       authenticationToken: pass.authToken,
       barcodes: [

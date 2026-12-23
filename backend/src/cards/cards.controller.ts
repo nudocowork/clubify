@@ -84,6 +84,9 @@ class CardBody {
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsHexColor() centerBgColor?: string | null;
   // Chip/fondo detrás del logo (header del pase + preview). null = sin chip.
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsHexColor() logoBgColor?: string | null;
+  // Colores del texto del pase de Apple. null = blanco/crema de siempre.
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsHexColor() textColor?: string | null;
+  @IsOptional() @ValidateIf((_, v) => v !== null) @IsHexColor() labelColor?: string | null;
   /** SQUARE | ROUNDED | CIRCLE | RECTANGLE. null = ROUNDED (el de siempre). */
   @IsOptional() @ValidateIf((_, v) => v !== null) @IsIn(LOGO_SHAPES) logoShape?: string | null;
   // Wallet V3 — fondo del área de sellos. GRADIENT (legacy) | SOLID (uniforme) | IMAGE.

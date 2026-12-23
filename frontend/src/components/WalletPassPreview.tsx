@@ -101,6 +101,10 @@ export type WalletPassPreviewProps = {
   /** Chip/fondo detrás del logo del header. null = sin chip (bg blanco 15%
    *  histórico). Un color da contraste a logos blancos/transparentes. */
   logoBgColor?: string | null;
+  /** Color de los textos del pase (Apple foregroundColor). null = blanco. */
+  textColor?: string | null;
+  /** Color de las etiquetas (Apple labelColor). null = el de siempre. */
+  labelColor?: string | null;
   /** Forma del logo. Ausente = 'ROUNDED', como se ha pintado siempre. */
   logoShape?: LogoShape | null;
   // Wallet V3 — modo de fondo del área de sellos.
@@ -221,6 +225,8 @@ export function WalletPassPreview(props: WalletPassPreviewProps) {
     stampContourColor,
     centerBgColor,
     logoBgColor,
+    textColor = null,
+    labelColor = null,
     logoShape,
     stampBgType = 'GRADIENT',
     stampBgImageUrl,
@@ -577,7 +583,7 @@ export function WalletPassPreview(props: WalletPassPreviewProps) {
 
       {cardType === 'CASHBACK' && !franjaConEstilo && (
         <div className="rounded-2xl bg-black/20 px-3 py-4 text-center">
-          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold">
+          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold wallet-lbl">
             Saldo disponible
           </div>
           <div className="text-2xl font-extrabold mt-1">
@@ -588,7 +594,7 @@ export function WalletPassPreview(props: WalletPassPreviewProps) {
 
       {cardType === 'POINTS' && (
         <div className="rounded-2xl bg-black/20 px-3 py-4 text-center">
-          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold">
+          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold wallet-lbl">
             Acumulados
           </div>
           <div className="text-2xl font-extrabold mt-1">
@@ -599,7 +605,7 @@ export function WalletPassPreview(props: WalletPassPreviewProps) {
 
       {cardType === 'MEMBERSHIP' && !franjaConEstilo && (
         <div className="rounded-2xl bg-black/20 px-3 py-3 text-center">
-          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold">
+          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold wallet-lbl">
             Niveles del programa
           </div>
           <div className="text-sm font-bold mt-1">
@@ -614,7 +620,7 @@ export function WalletPassPreview(props: WalletPassPreviewProps) {
           <div className="text-3xl font-black leading-none">
             {discountPercent ?? 10}%
           </div>
-          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold mt-1">
+          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold wallet-lbl mt-1">
             Descuento permanente
           </div>
         </div>
@@ -673,7 +679,7 @@ export function WalletPassPreview(props: WalletPassPreviewProps) {
       {(cardType === 'GIFT' || cardType === 'COUPON') && (
         <div className="rounded-2xl bg-black/20 px-3 py-4 text-center">
           <div className="text-3xl">{cardType === 'GIFT' ? '🎁' : '🎟'}</div>
-          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold mt-1">
+          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold wallet-lbl mt-1">
             {cardType === 'GIFT' ? 'Tarjeta regalo' : 'Cupón especial'}
           </div>
         </div>
@@ -683,8 +689,14 @@ export function WalletPassPreview(props: WalletPassPreviewProps) {
 
   const passContent = (
     <div
-      className="rounded-[24px] text-white overflow-hidden flex flex-col relative"
+      className={`rounded-[24px] text-white overflow-hidden flex flex-col relative ${
+        labelColor ? '[&_.wallet-lbl]:[color:var(--wallet-lbl)] [&_.wallet-lbl]:opacity-100' : ''
+      }`}
       style={{
+        // Mismos colores que el pase de Apple (foregroundColor / labelColor).
+        // Solo en la vista de iPhone: en Android el texto lo elige Google.
+        ...(textColor ? { color: textColor } : {}),
+        ...(labelColor ? ({ '--wallet-lbl': labelColor } as React.CSSProperties) : {}),
         // Fondo PLANO a propósito. Apple Wallet (backgroundColor) y Google
         // Wallet (hexBackgroundColor) solo aceptan UN color sólido — no hay
         // degradados ni efectos CSS en el pase instalado. Antes pintábamos
@@ -742,7 +754,7 @@ export function WalletPassPreview(props: WalletPassPreviewProps) {
         </div>
         {sideHeader && (
           <div className="text-right shrink-0">
-            <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold">
+            <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold wallet-lbl">
               {sideHeader.lbl}
             </div>
             <div className="text-sm font-bold mt-0.5 leading-tight">
@@ -761,7 +773,7 @@ export function WalletPassPreview(props: WalletPassPreviewProps) {
           lo que pagó. La miniatura decía otra cosa que la tarjeta instalada. */}
       <div className="px-4 pt-1 pb-3 grid grid-cols-[1fr_auto] gap-3 items-end relative">
         <div className="min-w-0">
-          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold">
+          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold wallet-lbl">
             {club ? 'Te quedan' : credencial ? 'Cliente' : 'Titular'}
           </div>
           {/* Mismo criterio que el nombre del negocio: el del titular tampoco
@@ -785,7 +797,7 @@ export function WalletPassPreview(props: WalletPassPreviewProps) {
           </div>
         </div>
         <div className="text-right max-w-[55%]">
-          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold">
+          <div className="text-[9px] tracking-[0.14em] uppercase opacity-80 font-semibold wallet-lbl">
             {credencial
               ? 'Estado'
               : club

@@ -20,7 +20,7 @@
  * digan cosas distintas.
  */
 
-/** El blanco con el que Apple pinta el texto del pase. No es configurable. */
+/** El blanco con el que Apple pinta el texto del pase si el negocio no elige otro. */
 const TEXTO_DEL_PASE = { r: 255, g: 255, b: 255 };
 
 /** Contraste mínimo legible (WCAG AA para texto normal). */
@@ -57,11 +57,18 @@ export function contraste(a: number, b: number): number {
   return (claro + 0.05) / (oscuro + 0.05);
 }
 
-/** El contraste entre el fondo dado y el blanco del pase. 1 = ninguno. */
-export function contrasteConElTexto(hex: string): number | null {
+/**
+ * El contraste entre el fondo dado y el texto del pase. 1 = ninguno.
+ *
+ * `texto` es el color de texto que eligió el negocio (`Card.textColor`). Sin
+ * él, o si no se entiende, es el blanco de siempre: desde 2026-12-23 el texto
+ * se puede cambiar, y un fondo claro con texto oscuro ya es legible.
+ */
+export function contrasteConElTexto(hex: string, texto?: string | null): number | null {
   const fondo = aRgb(hex);
   if (!fondo) return null;
-  return contraste(luminancia(TEXTO_DEL_PASE), luminancia(fondo));
+  const letra = (texto && aRgb(texto)) || TEXTO_DEL_PASE;
+  return contraste(luminancia(letra), luminancia(fondo));
 }
 
 /**
@@ -74,12 +81,19 @@ export function contrasteConElTexto(hex: string): number | null {
  * función fue un negocio que había escrito el nombre de su restaurante dentro
  * del campo de color.
  */
-export function motivoParaRechazarElColor(hex: string): string | null {
-  const c = contrasteConElTexto(hex);
+export function motivoParaRechazarElColor(hex: string, texto?: string | null): string | null {
+  const c = contrasteConElTexto(hex, texto);
   if (c === null) return null;
   if (c >= CONTRASTE_MINIMO) return null;
+  if (texto && aRgb(texto)) {
+    return (
+      'El color del texto y el del fondo se parecen demasiado: la credencial no ' +
+      'se leería. Cambia uno de los dos para que contrasten.'
+    );
+  }
   return (
     'Ese color es demasiado claro para una tarjeta informativa: el texto de la ' +
-    'credencial es blanco y no se leería. Elige un color más oscuro.'
+    'credencial es blanco y no se leería. Elige un color más oscuro o cambia el ' +
+    'color del texto.'
   );
 }

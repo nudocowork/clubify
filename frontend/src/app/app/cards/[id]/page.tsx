@@ -52,6 +52,8 @@ type Card = {
   stampContourColor?: string | null;
   centerBgColor?: string | null;
   logoBgColor?: string | null;
+  textColor?: string | null;
+  labelColor?: string | null;
   logoShape?: LogoShape | null;
   stampBgType?: 'GRADIENT' | 'SOLID' | 'IMAGE';
   stampBgImageUrl?: string | null;
@@ -467,6 +469,8 @@ export default function CardDetail() {
               stampContourColor={card.stampContourColor}
               centerBgColor={card.centerBgColor}
               logoBgColor={card.logoBgColor}
+              textColor={card.textColor}
+              labelColor={card.labelColor}
               logoShape={card.logoShape}
               stampBgType={card.stampBgType}
               stampBgImageUrl={card.stampBgImageUrl}
@@ -1042,6 +1046,8 @@ function EditCardModal({
     stampContourColor: card.stampContourColor ?? (null as string | null),
     centerBgColor: card.centerBgColor ?? (null as string | null),
     logoBgColor: card.logoBgColor ?? (null as string | null),
+    textColor: card.textColor ?? (null as string | null),
+    labelColor: card.labelColor ?? (null as string | null),
     logoShape: (card.logoShape ?? 'ROUNDED') as LogoShape,
     stampBgType: (card.stampBgType ?? 'GRADIENT') as 'GRADIENT' | 'SOLID' | 'IMAGE',
     stampBgImageUrl: card.stampBgImageUrl ?? (null as string | null),
@@ -1164,6 +1170,8 @@ function EditCardModal({
         stampContourColor: form.stampContourColor,
         centerBgColor: form.centerBgColor,
         logoBgColor: form.logoBgColor,
+        textColor: form.textColor,
+        labelColor: form.labelColor,
         logoShape: form.logoShape,
         stampBgType: form.stampBgType,
         stampBgImageUrl: form.stampBgType === 'IMAGE' ? form.stampBgImageUrl : null,
@@ -1790,6 +1798,59 @@ function EditCardModal({
                 Solo cambia la tarjeta que ve el cliente en la web. El pase de
                 Apple y Google lo dibuja cada plataforma a su manera.
               </div>
+            </div>
+          </div>
+
+          <div className="pt-3 border-t border-line">
+            <label className="label">Color de los textos</label>
+            <div className="grid grid-cols-2 gap-3">
+              <ModalAdvancedColor
+                label="Textos"
+                value={form.textColor}
+                onChange={(v) => setForm({ ...form, textColor: v })}
+              />
+              <ModalAdvancedColor
+                label="Títulos pequeños"
+                value={form.labelColor}
+                onChange={(v) => setForm({ ...form, labelColor: v })}
+              />
+            </div>
+            <div
+              className="mt-2 rounded-lg px-3 py-2 flex justify-between"
+              style={{ background: form.primaryColor }}
+            >
+              <div>
+                <div
+                  className="text-[9px] tracking-[0.14em] uppercase font-semibold"
+                  style={{ color: form.labelColor ?? 'rgb(245,241,232)' }}
+                >
+                  Recompensa
+                </div>
+                <div
+                  className="text-sm font-semibold"
+                  style={{ color: form.textColor ?? '#FFFFFF' }}
+                >
+                  {form.rewardText || 'Café gratis'}
+                </div>
+              </div>
+              <div className="text-right">
+                <div
+                  className="text-[9px] tracking-[0.14em] uppercase font-semibold"
+                  style={{ color: form.labelColor ?? 'rgb(245,241,232)' }}
+                >
+                  Cliente
+                </div>
+                <div
+                  className="text-sm font-semibold"
+                  style={{ color: form.textColor ?? '#FFFFFF' }}
+                >
+                  TU NOMBRE
+                </div>
+              </div>
+            </div>
+            <div className="text-[11px] text-mute mt-1 leading-snug">
+              Sin elegir, los textos van en blanco. En iPhone se ve tal cual; en
+              Android, Google elige solo el color del texto según el fondo.
             </div>
           </div>
 

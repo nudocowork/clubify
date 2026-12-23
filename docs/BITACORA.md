@@ -8,6 +8,27 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-23 (268) — Color de los textos de las tarjetas configurable (backend + frontend + migración)
+
+**Qué:** en la edición de la tarjeta («Color de los textos») el negocio elige el
+color de los textos y el de los títulos pequeños. Columnas nuevas
+`Card.textColor` y `Card.labelColor` (nullable; null = blanco y crema de
+siempre, ninguna tarjeta cambia sola).
+
+- Pase de Apple: `foregroundColor` / `labelColor` salen de esas columnas.
+- **Google NO deja** poner el color del texto: lo elige él según el fondo. El
+  panel lo dice debajo del selector.
+- Vista previa del panel (iPhone) y tarjeta web `/w/[passId]` los respetan.
+- La regla de contraste de la Tarjeta Informativa ahora mide fondo contra el
+  texto ELEGIDO: un fondo claro con texto oscuro ya se puede guardar, y cambiar
+  solo el texto a algo ilegible se rechaza.
+- Cambiar estos colores re-empuja los pases instalados (VISUAL_FIELDS).
+
+**Migración (ANTES del backend):** `backend/scripts/apply-card-text-colors-migration.cjs`
+(aditiva, `ADD COLUMN IF NOT EXISTS`).
+
+**Falta validar:** verlo en un iPhone real tras cambiar el color de una tarjeta.
+
 ## 2026-12-23 (267) — Disputa ganada en Hotmart: el cobro vuelve a contar (SIN DESPLEGAR, solo backend)
 
 **Pedido:** El Regio cortes y hamburguesas abrió disputa (`PURCHASE_PROTEST`) del cobro HP2722143763 el 23-12 y la cuenta se desconectó. Javier: «si se gana, que se reactive sola».
