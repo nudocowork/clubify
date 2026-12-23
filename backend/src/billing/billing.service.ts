@@ -191,7 +191,8 @@ export class BillingService {
       | 'pago_procesado'
       | 'autoreactivado'
       | 'cancelado'
-      | 'sigue_activo',
+      | 'sigue_activo'
+      | 'disputa_ganada',
     brandName: string,
     opts?: {
       amountUsd?: number | null;
@@ -208,7 +209,10 @@ export class BillingService {
     },
   ): Promise<void> {
     const body =
-      kind === 'sigue_activo'
+      kind === 'disputa_ganada'
+        ? `🟢 ${brandName}: Hotmart confirmó el cobro ${opts?.detalle ?? ''} que estaba en disputa. ` +
+          `El negocio se REACTIVÓ y el ingreso volvió a Contabilidad. Revisar a mano las comisiones de ese cobro: se habían anulado. (Clubify)`
+        : kind === 'sigue_activo'
         ? `ℹ️ ${brandName}: ${opts?.detalle ?? 'movimiento en la pasarela'}. Tiene un pago vigente` +
           `${opts?.hasta ? ` hasta el ${fmtSmsDate(opts.hasta)}` : ''}: el negocio SIGUE ACTIVO y no se le avisó nada al cliente. (Clubify)`
         : kind === 'cancelado'

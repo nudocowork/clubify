@@ -65,6 +65,7 @@ import { esCambioDePlanHotmart } from './cambio-de-plan-hotmart';
 import { ingresoDelPagoConAbono } from './abono-hotmart';
 import { precioDelCobroConDescuento, usdDelCobro } from './oferta-con-descuento';
 import { esCobroYaVisto } from './cobro-ya-visto';
+import { cerrarDisputaAFavor, type PrismaParaDisputa } from './disputa-ganada';
 import { vigilarBaseContraContabilidad } from '../referrals/base-contra-contabilidad';
 import {
   CLAVE_OFERTAS_ADICIONALES,
@@ -2173,6 +2174,17 @@ export class HotmartService {
       transactionId,
       tenant.hotmartTransactionId,
     );
+    // Hotmart confirma un cobro que estaba EN DISPUTA → la disputa se cerró a
+    // favor: el ingreso vuelve a contar. La reactivación del negocio la hace el
+    // update de abajo, igual que con cualquier pago. Ver disputa-ganada.ts.
+    const disputaGanada = await cerrarDisputaAFavor(
+      this.prisma as unknown as PrismaParaDisputa,
+      transactionId,
+      esPrueba,
+    ).catch((e) => {
+      this.logger.warn(`cerrarDisputaAFavor tx=${transactionId}: ${(e as Error).message}`);
+      return false;
+    });
     // E (2026-06-12): Hotmart es la fuente oficial de fechas. Si
     // date_next_charge NO viene en una RENOVACIÓN, NO inventamos +30
     // días — preservamos currentPeriodEnd existente. Antes el +30 local
@@ -2440,6 +2452,8 @@ export class HotmartService {
         firstFailedAt: null,
         lastPaymentAttemptAt: new Date(),
         suspendedAt: null,
+        // La suspensión era por la devolución que ya no existe.
+        ...(disputaGanada ? { suspendReason: null } : {}),
         // Un pago NUEVO deshace una cancelación anterior: quien vuelve a pagar
         // ya no está cancelado. Sin esto seguía fuera de los recordatorios y el
         // cron de cancelados lo apagaba con el primer cobro fallido, sin gracia.
@@ -2496,6 +2510,14 @@ export class HotmartService {
         { gateway: 'HOTMART', renewal: !isFirstHotmartPurchase },
       )
       .catch(() => null);
+    if (disputaGanada) {
+      await this.billing
+        .auditLifecycle('billing.disputa_ganada', tenant.id, { gateway: 'HOTMART', tx: transactionId ?? null })
+        .catch(() => null);
+      void this.billing
+        .notifyBillingTeam('disputa_ganada', tenant.brandName, { detalle: transactionId ?? '' })
+        .catch(() => null);
+    }
     // PDF Soft(9): ATRIBUCIÓN ROBUSTA server-side. Si el negocio no tiene
     // afiliado (el ref se perdió en el cliente — otro dispositivo/incógnito — o
     // el código estaba INACTIVO y el signup lo descartó silenciosamente → quedó

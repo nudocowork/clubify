@@ -17,6 +17,7 @@ import { parsePlanPeriodLabel } from '../common/plan-period';
 import { IncomeRecordService } from './income-record.service';
 import type { CategoriaDeIngreso } from './categorias-de-ingreso';
 import { esPruebaGratisHotmart } from '../billing/prueba-gratis-hotmart';
+import { transaccionesConDisputaGanada } from '../billing/disputa-ganada';
 import { ingresoDelPagoConAbono } from '../billing/abono-hotmart';
 import { precioDelCobroConDescuento, usdDelCobro } from '../billing/oferta-con-descuento';
 
@@ -447,6 +448,15 @@ export class ConciliadorDeIngresosService {
 
     const yaDevueltos = new Set<string>();
     const enDisputa = new Set<string>();
+    // Disputas que Hotmart cerró a favor (confirmó el cobro después): no se
+    // vuelven a marcar EN_DISPUTA ni se revierten otra vez. Ver disputa-ganada.ts.
+    const disputasGanadas = transaccionesConDisputaGanada(
+      eventos.map((e) => ({
+        eventType: e.eventType,
+        processedAt: e.processedAt,
+        tx: ((e.payload ?? {}) as any)?.data?.purchase?.transaction ?? null,
+      })),
+    );
 
     // Los packs de créditos tienen su propio camino (`registrarIngresoDePack`)
     // y su propio precio; si los tocara aquí con el canónico de suscripción,
@@ -503,7 +513,7 @@ export class ConciliadorDeIngresosService {
         continue;
       }
       if (HOTMART_DISPUTA.test(e.eventType)) {
-        if (!yaDevueltos.has(tx) && enLibro.has(`HOTMART|${tx}`)) {
+        if (!yaDevueltos.has(tx) && !disputasGanadas.has(tx) && enLibro.has(`HOTMART|${tx}`)) {
           enDisputa.add(tx);
           // Una disputa ya no es «solo una señal» (Javier, 2026-11-23): el
           // dinero está retenido y no cuenta como cobrado, y sus comisiones se

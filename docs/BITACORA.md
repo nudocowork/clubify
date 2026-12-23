@@ -8,6 +8,24 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-23 (267) — Disputa ganada en Hotmart: el cobro vuelve a contar (SIN DESPLEGAR, solo backend)
+
+**Pedido:** El Regio cortes y hamburguesas abrió disputa (`PURCHASE_PROTEST`) del cobro HP2722143763 el 23-12 y la cuenta se desconectó. Javier: «si se gana, que se reactive sola».
+
+**Lo que ya pasaba:** si Hotmart manda después `PURCHASE_APPROVED`/`PURCHASE_COMPLETE` de la misma transacción, `activatePurchase` ya ponía el negocio ACTIVE. Pero el ingreso quedaba EN_DISPUTA para siempre, el conciliador nocturno lo volvía a marcar en disputa y nadie se enteraba de las comisiones anuladas.
+
+**Cambio:**
+- `billing/disputa-ganada.ts`: `cerrarDisputaAFavor` (EN_DISPUTA → PAGADO, solo esa tx) y `transaccionesConDisputaGanada` (cobro confirmado después de la última disputa y sin reembolso/contracargo).
+- `hotmart.service.ts` `activatePurchase`: lo llama, limpia `suspendReason`, audita `billing.disputa_ganada` y avisa al equipo (`notifyBillingTeam('disputa_ganada')`).
+- `conciliador-de-ingresos.service.ts`: no vuelve a marcar EN_DISPUTA ni revierte otra vez una disputa ganada.
+- **No** revive las comisiones anuladas (riesgo de pagar dos veces): el SMS al equipo pide revisarlas a mano.
+
+**Ojo:** en producción hubo 7 disputas y las 6 cerradas terminaron en `PURCHASE_REFUNDED` (45 min a 1 día). Nunca hemos visto una ganada: que Hotmart mande APPROVED/COMPLETE al ganarla es la suposición razonable, no está verificado.
+
+**Verificado:** tsc backend 0; vitest src/billing src/finance 52 archivos / 623 tests; eslint sin errores nuevos.
+
+**Desplegar:** `node scripts/desplegar.cjs backend`.
+
 ## 2026-12-23 (266) — El título del push llega en negrita al iPhone (SIN DESPLEGAR, backend y frontend) — reemplaza a la 265
 
 **Pedido (Altieri, reiterado por Javier):** el título del push en negrita en el teléfono, como el nombre del negocio. La 265 solo había corregido la vista previa; no era lo pedido.
