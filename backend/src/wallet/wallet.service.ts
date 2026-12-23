@@ -42,6 +42,10 @@ import { estiloQueSeDibuja } from './estilo-de-tarjeta';
 import { nivelMostrado } from './nivel-mostrado';
 import { cargarPaseEnEspera, PROTOCOLO_CITA, proximaCitaDeLaTarjeta } from './pase-en-espera';
 import { brandAppUrl } from '../email/brand-email-creds.util';
+import { negritaUnicode, recortarTexto } from './negrita-unicode';
+
+/** Desde cuándo el título del aviso del iPhone va en negrita (2026-12-23, 9:45 a. m. Bogotá). */
+const NEGRITA_DESDE = new Date('2026-12-23T14:45:00Z');
 
 /**
  * Genera pases para Apple Wallet (.pkpass) y Google Wallet (save link).
@@ -211,8 +215,16 @@ export class WalletService implements OnModuleDestroy {
       },
       orderBy: { sentAt: 'desc' },
     });
+    // Título en negrita (ver negrita-unicode.ts) SOLO en avisos enviados desde
+    // que existe: con los anteriores, el próximo sello de cada cliente cambiaría
+    // el texto del campo y el iPhone le repetiría el aviso viejo.
+    const tituloEnNegrita =
+      latestNotif?.sentAt != null && latestNotif.sentAt >= NEGRITA_DESDE && latestNotif.title.trim() !== '';
     const lastMsgValue = latestNotif
-      ? `${latestNotif.title}\n${latestNotif.body}`.trim().slice(0, 200)
+      ? recortarTexto(
+          `${tituloEnNegrita ? negritaUnicode(latestNotif.title.trim()) : latestNotif.title}\n${latestNotif.body}`.trim(),
+          200,
+        )
       : L.no_messages;
     // La cita pendiente sale en la tarjeta (ver `proximaCitaDeLaTarjeta`). Un
     // fallo aquí no puede dejar al cliente sin su tarjeta: sin cita, y ya.

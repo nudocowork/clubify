@@ -1072,8 +1072,7 @@ function PushLogoCard({
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      {/* Igual que PushPreview: en el iPhone solo el nombre
-                          del negocio va en negrita. */}
+                      {/* Igual que PushPreview: nombre y título en negrita. */}
                       <div className="text-[12px] font-semibold text-white truncate">
                         {brandName}
                       </div>
@@ -1081,7 +1080,7 @@ function PushLogoCard({
                     <div className="text-[10px] text-white/70">{t('now')}</div>
                   </div>
                   <div className="mt-1 text-white text-[11.5px] leading-snug">
-                    <div>
+                    <div className="font-bold">
                       {t('sampleNotifTitle')}
                     </div>
                     <div>
@@ -1191,11 +1190,9 @@ function PushPreview({
               )}
             </div>
             <div className="flex-1 min-w-0">
-              {/* El aviso sale de Apple Wallet: la única negrita que pinta el
-                  iPhone es el nombre del negocio. El título llega como la
-                  primera línea de texto plano (`lastMessage` = título\ncuerpo
-                  en wallet.service). Pintarlo en negrita aquí prometía algo
-                  que el teléfono no hace — Altieri lo reportó. */}
+              {/* Como en el iPhone: nombre del negocio y título en negrita
+                  (el título va con letras negritas de Unicode, ver
+                  backend/src/wallet/negrita-unicode.ts), cuerpo normal. */}
               <div className="text-[12px] font-semibold text-white truncate">
                 {brandName}
               </div>
@@ -1203,12 +1200,9 @@ function PushPreview({
             <div className="text-[10px] text-white/70">{when}</div>
           </div>
           <div className="mt-1 text-white text-[11.5px] leading-snug line-clamp-5">
-            <div>{showTitle}</div>
+            <div className="font-bold">{showTitle}</div>
             <div>{showBody}</div>
           </div>
-        </div>
-        <div className="text-center text-white/80 text-[9.5px] leading-snug mt-2 px-1">
-          {t('previewPlainHint')}
         </div>
 
         {/* Bottom hint */}
