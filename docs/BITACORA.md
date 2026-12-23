@@ -8,6 +8,20 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-23 (266) — El título del push llega en negrita al iPhone (SIN DESPLEGAR, backend y frontend) — reemplaza a la 265
+
+**Pedido (Altieri, reiterado por Javier):** el título del push en negrita en el teléfono, como el nombre del negocio. La 265 solo había corregido la vista previa; no era lo pedido.
+
+**Cómo (3d6fb150):** Apple Wallet no admite formato, así que en `wallet.service` el título del campo `lastMessage` se escribe con letras «Mathematical Sans-Serif Bold» de Unicode (`backend/src/wallet/negrita-unicode.ts`). Tildes y eñe: se descompone (NFD) y la marca combinante queda sobre la letra en negrita. Emojis y signos quedan igual. El recorte a 200 ahora cuenta caracteres, no unidades UTF-16. Android no cambia: Google Wallet ya mostraba el título (header) en negrita.
+
+**Candado:** solo avisos con `sentAt >= 2026-12-23 14:45 UTC` (`NEGRITA_DESDE`). Con los anteriores, el próximo sello de cada cliente cambiaría el valor del campo y el iPhone le repetiría el último aviso viejo.
+
+**Frontend:** la vista previa vuelve a mostrar el título en negrita; se quita la línea «llega sin negritas» de la 265.
+
+**Sin verificar en un iPhone real:** cómo se ven las tildes combinadas con la letra gruesa. Los lectores de pantalla (VoiceOver) pueden leer raro el título.
+
+**Pendiente:** desplegar backend y frontend.
+
 ## 2026-12-22 (265) — Vista previa del push igual a como llega al iPhone (SIN DESPLEGAR, solo frontend)
 
 **Qué pidió el cliente (Altieri):** en el panel el título del push se veía en negrita y al teléfono llegaba en texto plano.
