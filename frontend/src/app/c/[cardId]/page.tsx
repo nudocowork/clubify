@@ -810,6 +810,12 @@ export default function EnrollPage() {
         typeof window !== 'undefined'
           ? new URLSearchParams(window.location.search).get('utm') ?? undefined
           : undefined;
+      // QR personal de un colaborador (/c/{tarjeta}?col={código}): el registro
+      // queda atribuido a ese empleado para el ranking del mes.
+      const colaborador =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('col') ?? undefined
+          : undefined;
       // ?locale= → el backend persiste Customer.locale para localizar el pase
       // de wallet (Apple/Google) en el idioma que el cliente eligió aquí.
       const res = await fetch(
@@ -824,6 +830,7 @@ export default function EnrollPage() {
             ...data,
             extras: Object.keys(data.extras).length ? data.extras : undefined,
             utmSlug,
+            colaborador,
           }),
         },
       );

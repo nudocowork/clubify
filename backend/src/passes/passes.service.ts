@@ -1,3 +1,4 @@
+import { colaboradorDelRegistro, type PrismaParaColaborador } from '../cards/colaboradores';
 import {
   BadRequestException,
   ForbiddenException,
@@ -831,6 +832,8 @@ export class PassesService {
       phone: string;
       birthday?: string;
       utmSlug?: string;
+      /** Código del QR personal del colaborador que lo trajo (?col=). */
+      colaborador?: string;
       locale?: string;
       // PDF Software(8): el cliente marcó la casilla de políticas de datos.
       dataPolicyAccepted?: boolean;
@@ -1053,6 +1056,15 @@ export class PassesService {
       }
     }
 
+    // QR personal de un colaborador: el pase NUEVO queda atado a él para el
+    // ranking del mes. Solo si el código es de ESTE negocio y está activo; un
+    // código ajeno, viejo o inventado no rompe el registro, solo no atribuye.
+    const colaboradorId = await colaboradorDelRegistro(
+      this.prisma as unknown as PrismaParaColaborador,
+      dto.colaborador,
+      card.tenantId,
+    );
+
     // Crear pass nuevo (mismo flujo que issue() pero sin auth check).
     // Mismo handler P2002 que customer.create: si dos enrollments
     // simultáneos pasan por el findUnique y ambos llegan al create, el
@@ -1085,6 +1097,7 @@ export class PassesService {
           pointsBalance: bonusPoints,
           dataPolicyAcceptedAt,
           dataPolicyUrl: dataPolicyUrlShown,
+          colaboradorId,
         },
       });
     } catch (e: any) {

@@ -8,6 +8,28 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-24 (270) — Colaboradores: QR personal por empleado y ranking del mes
+
+**Para qué (Javier):** «el empleado no ofrece mucho» la tarjeta. Cada
+colaborador tiene su QR personal de la tarjeta; quien se registra con él queda a
+su nombre, y a fin de mes el negocio ve quién registró más para premiarlo.
+
+- Panel `/app/colaboradores` (menú Fidelización): agregar colaborador, descargar
+  su QR (PNG con su nombre y la tarjeta), ranking por mes, «Ver registros»
+  (clientes, tarjeta, fecha, si agregó la tarjeta) y dar de baja/reactivar.
+- El QR abre `/c/{tarjeta}?col={código}`; `enrollPublic` guarda
+  `Pass.colaboradorId` SOLO en pases NUEVOS, solo si el código es de ese
+  negocio y está activo. Un código malo nunca rompe el registro.
+- Ranking ordenado por **«Con tarjeta»** (`walletInstalledAt`), no por
+  registros: un empleado puede inventar números en el formulario, pero no
+  hacer que esos clientes agreguen la tarjeta.
+- Mes en la zona horaria del negocio (`rangoDelMes`).
+- Solo TENANT_OWNER y TENANT_STAFF (decide un premio).
+- Modelo `Colaborador` (con `tenantId`: filtrado automático por negocio).
+  Lógica pura y pruebas en `backend/src/cards/colaboradores(.spec).ts`.
+
+**Migración (ANTES del backend):** `backend/scripts/apply-colaboradores-migration.cjs`.
+
 ## 2026-12-24 (269) — Ningún aviso a clientes por la línea de Clubify ni desde negocios suspendidos
 
 **El problema (visto por Javier):** salían mensajes a clientes finales que no

@@ -1108,6 +1108,8 @@ export default function AppShell({
                 ...(tenantInfo?.walletAdvanced?.showHistory !== false
                   ? [{ href: '/app/historial-sellos', label: tNav('stampHistory'), icon: 'clock' as const }]
                   : []),
+                // QR personal por empleado + ranking del mes (2026-12-24).
+                { href: '/app/colaboradores', label: tNav('collaborators'), icon: 'users' },
                 { href: '/app/notifications', label: tNav('push'), icon: 'bell', module: 'push' },
                 { href: '/app/reviews', label: tNav('googleReview'), icon: 'spark' },
                 // Alianzas: un estilo de tarjeta propio, no un tipo dentro del

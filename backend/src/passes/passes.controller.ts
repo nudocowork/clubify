@@ -55,6 +55,8 @@ class EnrollBody {
   // Si vino el cliente vía un link UTM (/c/u/{slug}), aplicamos el bonus
   // de bienvenida configurado por el dueño.
   @IsOptional() @IsString() utmSlug?: string;
+  // Código del QR personal de un colaborador (?col=). Ver Colaborador.
+  @IsOptional() @IsString() @MaxLength(40) colaborador?: string;
   // PDF Software(8): el cliente marcó "Acepto las políticas de tratamiento de
   // datos". Opcional (la casilla no bloquea el registro). Si true, guardamos
   // evidencia (fecha + URL del documento) en el Pass.

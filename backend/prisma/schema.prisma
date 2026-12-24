@@ -1936,6 +1936,9 @@ model Pass {
   /// cliente nunca tocó ningún endpoint de wallet (ej. solo escaneó).
   walletPlatform    WalletPlatform?
   walletInstalledAt DateTime?
+  /// Colaborador (empleado) cuyo QR personal trajo este registro. Solo se
+  /// fija al CREAR el pase; null = llegó por el QR general u otra vía.
+  colaboradorId        String?
 
   stamps        Stamp[]
   walletDevices WalletDevice[]
@@ -1947,6 +1950,7 @@ model Pass {
   // ordenan por `issuedAt DESC`. Sin este índice el panel cargaba lento en
   // tenants con >5k passes.
   @@index([tenantId, status, issuedAt(sort: Desc)])
+  @@index([colaboradorId, issuedAt])
 }
 
 model WalletDevice {
@@ -9029,4 +9033,21 @@ model PosUsuario {
 
   @@id([tenantId, userId])
   @@index([userId])
+}
+
+/// Colaborador del negocio (2026-12-24): un empleado con QR PERSONAL de
+/// registro. Cada cliente que se inscribe por su QR queda atado a él
+/// (Pass.colaboradorId), y a fin de mes el negocio ve quién registró más para
+/// premiarlo. No es un usuario del panel: no entra a nada, solo tiene código.
+model Colaborador {
+  id        String   @id @default(uuid())
+  tenantId  String
+  nombre    String
+  /// Va en el QR: /c/{tarjeta}?col={codigo}. Único en toda la plataforma.
+  codigo    String   @unique
+  /// false = ya no trabaja ahí: su QR deja de atribuir, su historial queda.
+  activo    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
 }
