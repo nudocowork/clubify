@@ -120,6 +120,8 @@ export default function ServiciosPage() {
   const [timezone, setTimezone] = useState('America/Bogota');
   const [slug, setSlug] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // «Horario» en la ficha de un profesional abre Horarios ya con él elegido.
+  const [horarioDe, setHorarioDe] = useState<string>('');
 
   const loadConfig = useCallback(async () => {
     try {
@@ -182,7 +184,10 @@ export default function ServiciosPage() {
         ).map(([k, label]) => (
           <button
             key={k}
-            onClick={() => setTab(k)}
+            onClick={() => {
+              setHorarioDe('');
+              setTab(k);
+            }}
             className="text-sm font-semibold rounded-full px-4 py-1.5"
             style={
               tab === k
@@ -200,11 +205,21 @@ export default function ServiciosPage() {
       ) : tab === 'servicios' ? (
         <ServicesTab services={services} providers={providers} onChange={loadConfig} />
       ) : tab === 'profesionales' ? (
-        <ProvidersTab providers={providers} services={services} onChange={loadConfig} />
+        <ProvidersTab
+          providers={providers}
+          services={services}
+          availability={availability}
+          onChange={loadConfig}
+          onEditSchedule={(id) => {
+            setHorarioDe(id);
+            setTab('horarios');
+          }}
+        />
       ) : tab === 'horarios' ? (
         <ScheduleTab
           availability={availability}
           providers={providers}
+          initialProvider={horarioDe}
           onSaved={loadConfig}
         />
       ) : (
@@ -577,15 +592,42 @@ async function cambiarServicioDelProfesional(
 function ProvidersTab({
   providers,
   services,
+  availability,
   onChange,
+  onEditSchedule,
 }: {
   providers: Provider[];
   services: Service[];
+  availability: Avail[];
   onChange: () => void;
+  onEditSchedule: (providerId: string) => void;
 }) {
   const t = useTranslations('app_services');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
+  // Profesional al que se le está cambiando el nombre (uno a la vez).
+  const [editando, setEditando] = useState<string | null>(null);
+  const [nombreEditado, setNombreEditado] = useState('');
+  async function guardarNombre(p: Provider) {
+    const limpio = nombreEditado.trim();
+    if (!limpio) {
+      toast(t('needProviderName'), 'error');
+      return;
+    }
+    try {
+      if (limpio !== p.name) {
+        await api(`/service-reservations/providers/${p.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ name: limpio }),
+        });
+        toast(t('providerRenamed'), 'success');
+        onChange();
+      }
+      setEditando(null);
+    } catch (e: any) {
+      toast(e.message ?? 'Error', 'error');
+    }
+  }
 
   const todos = services.map((s) => s.id);
   // Servicios elegidos para el profesional nuevo. Vacío = todos.
@@ -712,8 +754,33 @@ function ProvidersTab({
             return (
               <div key={p.id} className="p-3 rounded-[12px]" style={{ background: 'white', border: '1px solid #e7e9ec', opacity: p.isActive ? 1 : 0.6 }}>
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="text-sm font-semibold truncate" style={{ color: '#16241c' }}>{p.name}</div>
+                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                    {editando === p.id ? (
+                      <form
+                        className="flex items-center gap-1.5"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void guardarNombre(p);
+                        }}
+                      >
+                        <input
+                          autoFocus
+                          className="rounded-[8px] border border-[#dfe3e8] px-2 py-1 text-sm"
+                          value={nombreEditado}
+                          maxLength={80}
+                          onChange={(e) => setNombreEditado(e.target.value)}
+                          onKeyDown={(e) => e.key === 'Escape' && setEditando(null)}
+                        />
+                        <button type="submit" className="text-[11px] font-semibold text-white rounded-[8px] px-2 py-1" style={{ background: '#16a34a' }}>
+                          {t('save')}
+                        </button>
+                        <button type="button" onClick={() => setEditando(null)} className="text-[11px] font-semibold" style={{ color: '#64748b' }}>
+                          {t('cancelEdit')}
+                        </button>
+                      </form>
+                    ) : (
+                      <div className="text-sm font-semibold truncate" style={{ color: '#16241c' }}>{p.name}</div>
+                    )}
                     <div className="flex gap-1 shrink-0" role="group" aria-label={t('providerGender')}>
                       {(['hombre', 'mujer'] as const).map((g) => (
                         <ChipServicio
@@ -725,7 +792,23 @@ function ProvidersTab({
                       ))}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 text-[11px] font-semibold">
+                  <div className="flex items-center gap-3 text-[11px] font-semibold shrink-0">
+                    {editando !== p.id && (
+                      <button
+                        onClick={() => {
+                          setEditando(p.id);
+                          setNombreEditado(p.name);
+                        }}
+                        style={{ color: '#0ea5e9' }}
+                      >
+                        {t('editName')}
+                      </button>
+                    )}
+                    {p.isActive && (
+                      <button onClick={() => onEditSchedule(p.id)} style={{ color: '#0ea5e9' }}>
+                        {t('editSchedule')}
+                      </button>
+                    )}
                     <button onClick={() => toggle(p)} style={{ color: '#0ea5e9' }}>
                       {p.isActive ? t('deactivate') : t('activate')}
                     </button>
@@ -753,6 +836,9 @@ function ProvidersTab({
                     </div>
                   </div>
                 )}
+                <div className="text-[11px] mt-2" style={{ color: '#9aa4af' }}>
+                  🕒 {availability.some((r) => r.providerId === p.id) ? t('scheduleSummaryOwn') : t('scheduleSummaryGeneral')}
+                </div>
               </div>
             );
           })}
@@ -766,10 +852,12 @@ function ProvidersTab({
 function ScheduleTab({
   availability,
   providers,
+  initialProvider = '',
   onSaved,
 }: {
   availability: Avail[];
   providers: Provider[];
+  initialProvider?: string;
   onSaved: () => void;
 }) {
   const t = useTranslations('app_services');
@@ -779,7 +867,7 @@ function ScheduleTab({
   // ese (backend: horario-del-profesional.ts); con franjas propias, solo las
   // suyas. Antes el selector no ofrecía el general y cada profesional salía
   // «Cerrado» aunque el negocio tuviera horario (PRIMOR, 2026-12-15).
-  const [selectedProvider, setSelectedProvider] = useState<string>('');
+  const [selectedProvider, setSelectedProvider] = useState<string>(initialProvider);
   // Estado local agrupado por día, filtrado por el profesional seleccionado.
   const [rows, setRows] = useState<Avail[]>([]);
   const [saving, setSaving] = useState(false);
@@ -1089,6 +1177,8 @@ function AgendaTab({
   const [appts, setAppts] = useState<Appt[]>([]);
   const [loading, setLoading] = useState(true);
   const [showNew, setShowNew] = useState(false);
+  // '' = todos (agrupados por profesional); 'none' = citas sin profesional.
+  const [filtro, setFiltro] = useState<string>('');
 
   const fmtTime = (iso: string) =>
     new Intl.DateTimeFormat(locale, {
@@ -1115,6 +1205,27 @@ function AgendaTab({
     load();
   }, [load]);
 
+  // Con profesionales y «Todos»: un bloque por profesional, en el orden de la
+  // pestaña Profesionales, para que cada barbero vea solo lo suyo de un vistazo.
+  const visibles = appts.filter((a) =>
+    filtro === '' ? true : filtro === 'none' ? !a.providerId : a.providerId === filtro,
+  );
+  const grupos: { key: string; titulo: string | null; citas: Appt[] }[] =
+    filtro !== '' || providers.length === 0
+      ? [{ key: 'todo', titulo: null, citas: visibles }]
+      : [
+          ...providers.map((p) => ({
+            key: p.id,
+            titulo: p.name,
+            citas: visibles.filter((a) => a.providerId === p.id),
+          })),
+          {
+            key: 'none',
+            titulo: t('noProvider'),
+            citas: visibles.filter((a) => !a.providerId || !providers.some((p) => p.id === a.providerId)),
+          },
+        ].filter((g) => g.citas.length > 0);
+
   async function setStatus(id: string, status: string) {
     try {
       await api(`/service-reservations/appointments/${id}/status`, {
@@ -1136,15 +1247,54 @@ function AgendaTab({
         </button>
       </div>
 
+      {providers.length > 0 && (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('filterByProvider')}>
+          {[
+            { id: '', label: t('agendaAll'), n: appts.length },
+            ...providers
+              .filter((p) => p.isActive || appts.some((a) => a.providerId === p.id))
+              .map((p) => ({ id: p.id, label: p.name, n: appts.filter((a) => a.providerId === p.id).length })),
+            ...(appts.some((a) => !a.providerId)
+              ? [{ id: 'none', label: t('noProvider'), n: appts.filter((a) => !a.providerId).length }]
+              : []),
+          ].map((f) => (
+            <button
+              key={f.id || 'all'}
+              type="button"
+              onClick={() => setFiltro(f.id)}
+              aria-pressed={filtro === f.id}
+              className="text-[12px] font-semibold rounded-full px-3 py-1"
+              style={
+                filtro === f.id
+                  ? { background: '#0ea5e9', color: 'white', border: '1px solid #0ea5e9' }
+                  : { background: 'white', color: '#475569', border: '1px solid #e2e8f0' }
+              }
+            >
+              {f.label} · {f.n}
+            </button>
+          ))}
+        </div>
+      )}
+
       {loading ? (
         <div className="text-sm" style={{ color: '#9aa4af' }}>{t('loading')}</div>
-      ) : appts.length === 0 ? (
+      ) : visibles.length === 0 ? (
         <div className="text-sm rounded-lg px-3 py-6 text-center" style={{ color: '#9aa4af', border: '1px dashed #e5e7eb' }}>
           {t('noAppointments')}
         </div>
       ) : (
-        <div className="space-y-1.5">
-          {appts.map((a) => {
+        <div className="space-y-4">
+          {grupos.map((g) => (
+            <div key={g.key} className="space-y-1.5">
+              {g.titulo && (
+                <div className="flex items-center gap-2 text-xs font-bold uppercase" style={{ color: '#6b7280' }}>
+                  <span>👤 {g.titulo}</span>
+                  <span className="font-semibold normal-case" style={{ color: '#9aa4af' }}>
+                    {t('appointmentsCount', { n: g.citas.length })}
+                  </span>
+                </div>
+              )}
+          {g.citas.map((a) => {
             const color = APPT_COLOR[a.status] ?? APPT_COLOR.confirmed;
             const done = a.status === 'cancelled' || a.status === 'no_show' || a.status === 'completed';
             return (
@@ -1157,7 +1307,7 @@ function AgendaTab({
                     </div>
                     <div className="text-[12.5px]" style={{ color: '#6b7785' }}>
                       {a.customerName} · {a.customerPhone}
-                      {providerName(a.providerId) ? ` · 👤 ${providerName(a.providerId)}` : ''}
+                      {g.titulo ? '' : providerName(a.providerId) ? ` · 👤 ${providerName(a.providerId)}` : ''}
                     </div>
                     {a.notes && <div className="text-[11px] mt-0.5" style={{ color: '#9aa4af' }}>{a.notes}</div>}
                   </div>
@@ -1180,6 +1330,8 @@ function AgendaTab({
               </div>
             );
           })}
+            </div>
+          ))}
         </div>
       )}
 

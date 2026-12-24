@@ -8,6 +8,20 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-24 (272) — Profesionales editables y Agenda por profesional (solo frontend, SIN DESPLEGAR)
+
+**Pedido (Javier):** poder editar al profesional (nombre, servicios, horarios)
+y que la Agenda se clasifique y filtre por profesional «para evitar confusiones».
+
+- Servicios → Profesionales: «Editar nombre» en línea (Enter guarda, Esc
+  cancela), botón «Horario» que abre la pestaña Horarios con ese profesional ya
+  elegido, y una línea «Horario propio / Usa el horario general». Servicios y
+  Hombre/Mujer ya se editaban con los chips de la ficha.
+- Agenda: chips «Todos · N», uno por profesional con su conteo y «Sin
+  profesional» si hay citas así. En «Todos» las citas salen en un bloque por
+  profesional (orden de la pestaña Profesionales); al filtrar, solo las suyas.
+- Sin cambios de backend: el PATCH de profesionales ya aceptaba `name`.
+
 ## 2026-12-24 (271) — Aviso de cita al negocio con formato de agenda (DESPLEGADO: migración + backend + frontend)
 
 **Pedido (Javier):** que el aviso de reserva le llegue al negocio así (ejemplo
