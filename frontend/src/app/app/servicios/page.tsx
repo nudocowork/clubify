@@ -47,6 +47,7 @@ type Provider = {
   isActive: boolean;
   sortOrder: number;
   serviceIds: string[];
+  genero?: 'hombre' | 'mujer' | null;
 };
 type Exception = {
   id: string;
@@ -632,6 +633,19 @@ function ProvidersTab({
       toast(e.message ?? 'Error', 'error');
     }
   }
+  // Solo cambia el ícono y «Barbero/Barbera» del aviso de cita al negocio.
+  // Tocar el ya elegido lo deja sin definir.
+  async function setGenero(p: Provider, g: 'hombre' | 'mujer') {
+    try {
+      await api(`/service-reservations/providers/${p.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ genero: p.genero === g ? '' : g }),
+      });
+      onChange();
+    } catch (e: any) {
+      toast(e.message ?? 'Error', 'error');
+    }
+  }
   async function remove(p: Provider) {
     if (!confirm(t('confirmRemoveProvider', { name: p.name }))) return;
     try {
@@ -698,7 +712,19 @@ function ProvidersTab({
             return (
               <div key={p.id} className="p-3 rounded-[12px]" style={{ background: 'white', border: '1px solid #e7e9ec', opacity: p.isActive ? 1 : 0.6 }}>
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-sm font-semibold" style={{ color: '#16241c' }}>{p.name}</div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="text-sm font-semibold truncate" style={{ color: '#16241c' }}>{p.name}</div>
+                    <div className="flex gap-1 shrink-0" role="group" aria-label={t('providerGender')}>
+                      {(['hombre', 'mujer'] as const).map((g) => (
+                        <ChipServicio
+                          key={g}
+                          on={p.genero === g}
+                          label={t(g === 'hombre' ? 'providerMan' : 'providerWoman')}
+                          onClick={() => setGenero(p, g)}
+                        />
+                      ))}
+                    </div>
+                  </div>
                   <div className="flex items-center gap-3 text-[11px] font-semibold">
                     <button onClick={() => toggle(p)} style={{ color: '#0ea5e9' }}>
                       {p.isActive ? t('deactivate') : t('activate')}

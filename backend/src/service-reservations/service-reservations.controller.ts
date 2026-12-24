@@ -13,6 +13,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -61,6 +62,8 @@ class ProviderUpdateBody {
   @IsOptional() @IsBoolean() isActive?: boolean;
   @IsOptional() @IsInt() sortOrder?: number;
   @IsOptional() @IsArray() serviceIds?: string[];
+  // '' = sin definir (vuelve a null).
+  @IsOptional() @IsIn(['hombre', 'mujer', '']) genero?: string;
 }
 class ExceptionBody {
   @IsString() date!: string; // YYYY-MM-DD

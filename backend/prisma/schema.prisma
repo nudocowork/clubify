@@ -6876,6 +6876,9 @@ model ServiceProvider {
   name       String
   /// Servicios que realiza (ids de Service). Vacío = hace TODOS. Fase 5 extra.
   serviceIds String[] @default([])
+  /// 'hombre' | 'mujer' | null. Solo elige el ícono y «Barbero/Barbera» del
+  /// aviso de cita al negocio. Columna de scripts/apply-genero-profesional-migration.cjs.
+  genero     String?
   isActive   Boolean  @default(true)
   sortOrder  Int      @default(0)
   createdAt  DateTime @default(now())

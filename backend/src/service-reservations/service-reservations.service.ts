@@ -29,6 +29,7 @@ import {
 import { randomBytes } from 'crypto';
 import { horasDeInicio } from './horas-de-inicio';
 import { horarioQueAplica } from './horario-del-profesional';
+import { esBarberia, textoAvisoDeCita, type GeneroProfesional } from './aviso-de-cita-al-negocio';
 
 const APPT_STATUSES = [
   'pending',
@@ -265,6 +266,7 @@ export class ServiceReservationsService {
       isActive?: boolean;
       sortOrder?: number;
       serviceIds?: string[];
+      genero?: string;
     },
   ) {
     const tid = this.tid(user);
@@ -283,6 +285,12 @@ export class ServiceReservationsService {
           dto.serviceIds === undefined
             ? undefined
             : dto.serviceIds.filter((x) => typeof x === 'string'),
+        genero:
+          dto.genero === undefined
+            ? undefined
+            : dto.genero === 'hombre' || dto.genero === 'mujer'
+              ? dto.genero
+              : null,
       },
     });
   }
@@ -1511,9 +1519,12 @@ export class ServiceReservationsService {
    */
   private async avisarAlNegocio(
     appt: {
+      id?: string;
       tenantId: string;
       serviceId: string;
       startAt: Date;
+      status?: string | null;
+      customerId?: string | null;
       customerName: string;
       customerPhone: string;
       customerEmail?: string | null;
@@ -1527,6 +1538,7 @@ export class ServiceReservationsService {
           where: { id: appt.tenantId },
           select: {
             brandName: true,
+            businessCategorySlug: true,
             timezone: true,
             whatsappReservationsPhone: true,
             whatsappPhone: true,
@@ -1544,7 +1556,7 @@ export class ServiceReservationsService {
         appt.providerId
           ? this.prisma.serviceProvider.findUnique({
               where: { id: appt.providerId },
-              select: { name: true },
+              select: { name: true, genero: true },
             })
           : Promise.resolve(null),
       ]);
@@ -1561,15 +1573,27 @@ export class ServiceReservationsService {
       if (!creds) return; // sin creds propias ni de marca → no se envía
       const tz = tenant.timezone || 'America/Bogota';
       const { fecha, hora } = this.fmtWhen(appt.startAt, tz);
-      const titulo = kind === 'reagendada' ? 'Cita reagendada' : 'Nueva cita';
-      const partes = [
-        `${titulo}: ${service?.name ?? 'servicio'}`,
-        `${fecha} a las ${hora}`,
-        provider?.name ? `con ${provider.name}` : null,
-        `Cliente: ${appt.customerName} · ${appt.customerPhone}`,
-        appt.customerEmail ? appt.customerEmail : null,
-      ].filter(Boolean);
-      const body = `${tenant.brandName} — ${partes.join('. ')}.`;
+      const [numero, clienteNuevo] = await Promise.all([
+        this.puestoEnElDia(appt, tz),
+        this.esClienteNuevo(appt),
+      ]);
+      const body = textoAvisoDeCita({
+        kind,
+        marca: tenant.brandName,
+        fecha,
+        hora,
+        numero,
+        cliente: appt.customerName,
+        servicio: service?.name ?? 'servicio',
+        profesional: provider?.name
+          ? { nombre: provider.name, genero: provider.genero as GeneroProfesional }
+          : null,
+        barberia: esBarberia(tenant.businessCategorySlug, tenant.brandName),
+        clienteNuevo,
+        telefono: appt.customerPhone,
+        correo: appt.customerEmail,
+        estado: appt.status || 'confirmed',
+      });
       await this.growBusiness
         .sendSmsWithCreds(creds, dest, body, {
           tenantId: appt.tenantId,
@@ -1579,6 +1603,57 @@ export class ServiceReservationsService {
     } catch (e) {
       this.logger.warn(`avisarAlNegocio(${kind}) falló: ${(e as Error).message}`);
     }
+  }
+
+  /** Puesto de la cita en la agenda de SU día (en la zona del negocio), contando
+   *  las citas vivas que empiezan antes. Las canceladas no ocupan puesto. */
+  private async puestoEnElDia(
+    appt: { id?: string; tenantId: string; startAt: Date },
+    tz: string,
+  ): Promise<number> {
+    const dia = dateStrInTz(appt.startAt, tz);
+    const vecinas = await this.prisma.appointment.findMany({
+      where: {
+        tenantId: appt.tenantId,
+        status: { not: 'cancelled' },
+        // ±24 h cubre el día local en cualquier zona; se afina con `dia`.
+        startAt: {
+          gte: new Date(appt.startAt.getTime() - 86_400_000),
+          // lte: dos barberos a la misma hora no pueden salir los dos con «1)».
+          lte: appt.startAt,
+        },
+        ...(appt.id ? { id: { not: appt.id } } : {}),
+      },
+      select: { startAt: true },
+    });
+    return vecinas.filter((v) => dateStrInTz(v.startAt, tz) === dia).length + 1;
+  }
+
+  /** «Cliente nuevo» = ni tarjeta del negocio ni otra cita antes. El Customer no
+   *  sirve de señal: agendar ya lo crea (matchOrCreateCustomer). */
+  private async esClienteNuevo(appt: {
+    id?: string;
+    tenantId: string;
+    customerId?: string | null;
+    customerPhone: string;
+  }): Promise<boolean> {
+    const [pases, citas] = await Promise.all([
+      appt.customerId
+        ? this.prisma.pass.count({ where: { customerId: appt.customerId, tenantId: appt.tenantId } })
+        : Promise.resolve(0),
+      this.prisma.appointment.count({
+        where: {
+          tenantId: appt.tenantId,
+          status: { not: 'cancelled' },
+          ...(appt.id ? { id: { not: appt.id } } : {}),
+          OR: [
+            { customerPhone: appt.customerPhone },
+            ...(appt.customerId ? [{ customerId: appt.customerId }] : []),
+          ],
+        },
+      }),
+    ]);
+    return pases === 0 && citas === 0;
   }
 
   /**

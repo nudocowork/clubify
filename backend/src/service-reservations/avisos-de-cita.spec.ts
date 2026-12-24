@@ -29,8 +29,13 @@ function montar(over: { tenant?: any; pases?: number } = {}) {
   const prisma: any = {
     tenant: { findUnique: vi.fn().mockResolvedValue(tenant) },
     service: { findUnique: vi.fn().mockResolvedValue({ name: 'Corte + Barba' }) },
-    serviceProvider: { findUnique: vi.fn().mockResolvedValue({ name: 'Julián' }) },
+    serviceProvider: { findUnique: vi.fn().mockResolvedValue({ name: 'Julián', genero: null }) },
     pass: { count: vi.fn().mockResolvedValue(over.pases ?? 0) },
+    // Puesto en el día y «¿cliente nuevo?» del aviso al negocio.
+    appointment: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+    },
   };
   const grow: any = { sendSmsWithCreds: vi.fn().mockResolvedValue({ ok: true }) };
   const notifs: any = { enviarAClienteInterno: vi.fn().mockResolvedValue({}) };
@@ -68,7 +73,7 @@ describe('avisos de cita — el SMS va al negocio, nunca al cliente', () => {
     expect(grow.sendSmsWithCreds).toHaveBeenCalledTimes(1);
     const [, destino, cuerpo, ctx] = grow.sendSmsWithCreds.mock.calls[0];
     expect(destino).toBe(NEGOCIO_RESERVAS);
-    expect(cuerpo).toContain('Nueva cita');
+    expect(cuerpo).toContain('📋 AGENDA PRIMOR BARBER SHOP');
     expect(cuerpo).toContain('Corte + Barba');
     expect(cuerpo).toContain('Andrés Pérez');
     expect(cuerpo).toContain(CLIENTE_TEL);

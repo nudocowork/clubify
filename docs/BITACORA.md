@@ -8,6 +8,29 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-24 (271) — Aviso de cita al negocio con formato de agenda (SIN DESPLEGAR)
+
+**Pedido (Javier):** que el aviso de reserva le llegue al negocio así (ejemplo
+de PRIMOR): `📋 AGENDA <MARCA> — <fecha>` y la ficha numerada con hora,
+cliente, servicio, barbero, ¿cliente nuevo?, contacto y estado. Eligió: **un
+aviso por cita** (no la agenda entera), para **todos** los negocios, y si la
+profesional es mujer, ícono de mujer.
+
+- Texto en `service-reservations/aviso-de-cita-al-negocio.ts` (función pura +
+  spec). Número = puesto de la cita en SU día (zona del negocio, canceladas no
+  cuentan, empates a la misma hora sí). «Cliente nuevo» = sin tarjeta del
+  negocio y sin otra cita antes (el Customer no sirve: agendar ya lo crea).
+- Barbería (rubro `*barber*` o nombre con «barber»): 💈 y 🧔 Barbero /
+  👩 Barbera. Otros rubros: ✨ Servicio y 👨/👩/🧑 Profesional.
+- Columna nueva `ServiceProvider.genero` ('hombre'|'mujer'|null), con chips
+  Hombre/Mujer en Servicios → Profesionales. Sin definir = 🧔 en barbería.
+- Reagendada añade la línea «🔁 Cita reagendada». El canal y el destino no
+  cambian (SMS solo al negocio, nunca al cliente).
+
+**Desplegar en este orden:** `node scripts/apply-genero-profesional-migration.cjs`
+en prod → backend → frontend. Sin la columna, todo SELECT de ServiceProvider da
+500 (y con él la página pública de citas).
+
 ## 2026-12-24 (270) — Colaboradores: QR personal por empleado y ranking del mes
 
 **Para qué (Javier):** «el empleado no ofrece mucho» la tarjeta. Cada
