@@ -1,3 +1,4 @@
+import { negocioSuspendido, type PrismaParaSuspension } from '../common/negocio/negocio-suspendido';
 import {
   BadRequestException,
   ForbiddenException,
@@ -273,6 +274,12 @@ export class NotificationsService {
     title: string;
     body: string;
   }) {
+    // Negocio suspendido: no se empuja nada. Es el embudo de las manuales, las
+    // programadas y los avisos internos. Ver `negocio-suspendido.ts`.
+    if (await negocioSuspendido(this.prisma as unknown as PrismaParaSuspension, n.tenantId)) {
+      this.logger.warn(`Notificación ${n.id} no enviada: el negocio ${n.tenantId} está suspendido`);
+      return;
+    }
     // Fuera del try: el catch necesita saber a cuántos pases se llegó a
     // empujar para decidir si la fila se puede reintentar o no.
     let delivered = 0;

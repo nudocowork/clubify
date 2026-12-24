@@ -1,3 +1,4 @@
+import { negocioSuspendido, type PrismaParaSuspension } from '../common/negocio/negocio-suspendido';
 import {
   ForbiddenException,
   Inject,
@@ -13,10 +14,6 @@ import { AuthUser } from '../common/decorators/current-user.decorator';
 import { ChannelsService } from '../channels/channels.service';
 import { WalletService } from '../wallet/wallet.service';
 import { GrowBusinessService } from '../integrations/grow-business.service';
-import {
-  brandGrowCreds,
-  BRAND_GROW_SELECT,
-} from '../integrations/brand-sms-creds.util';
 import { plantillaEnIdioma } from './plantillas-en-ingles';
 import { fechaLocal, horaLocal, restarDias } from './hora-local';
 import {
@@ -327,6 +324,17 @@ export class AutomationsService {
       return { estado: 'skipped', motivo: 'alta_solo_push' };
     }
 
+    // Negocio suspendido: ninguna automatización ni paso de flujo le escribe a
+    // sus clientes (cumpleaños, «te extrañamos», sellos…). Es el único sitio
+    // que envía, así que cubre reglas, crons y flujos. Ver `negocio-suspendido.ts`.
+    // Solo los ENVÍOS: un sello de bienvenida no es un mensaje.
+    if (
+      String(action.type).startsWith('SEND_') &&
+      (await negocioSuspendido(this.prisma as unknown as PrismaParaSuspension, tenantId))
+    ) {
+      return { estado: 'skipped', motivo: 'negocio_suspendido' };
+    }
+
     switch (action.type) {
       case 'SEND_WHATSAPP_LINK': {
         const body = await this.renderTemplate(action.body, payload);
@@ -367,7 +375,7 @@ export class AutomationsService {
         const creds = await this.resolveCustomerSmsCreds(tenantId);
         if (!creds) {
           this.logger.warn(
-            `${action.type} (rule ${ruleId}) sin credenciales Grow Business (negocio ni marca) — se omite`,
+            `${action.type} (rule ${ruleId}) el negocio no tiene línea propia de Grow Business — se omite`,
           );
           return { estado: 'skipped', motivo: 'canal_no_disponible' };
         }
@@ -610,10 +618,16 @@ export class AutomationsService {
   }
 
   /**
-   * Credenciales Grow Business para enviar SMS/WhatsApp de una automatización,
-   * AISLADAS POR MARCA: creds propias del negocio → subcuenta GHL de su marca
-   * blanca → null. Nunca la cuenta de Clubify ni la de otra marca. Un negocio
-   * de Clubify sin creds propias tampoco envía (mismo criterio de aislamiento).
+   * Credenciales Grow Business para enviar SMS/WhatsApp de una automatización:
+   * SOLO las propias del negocio. Sin ellas → null y no sale nada.
+   *
+   * Antes caía a la subcuenta de la MARCA, que para Clubify es su propia línea
+   * («Clubify Oficial», `ANHzFDaLU8zKeA3nFCBk`): las automatizaciones de
+   * Extreme House («sigue sumando sellos», ×3 por sello) y PRIMOR
+   * (cumpleaños, «te extrañamos») salían por el WhatsApp y el SMS de Clubify
+   * hacia los clientes finales de esos negocios — ~300 mensajes en 30 días.
+   * Javier, 2026-12-24: «eso es un grave error». Misma regla que la emisión
+   * y las citas: un negocio no le escribe a sus clientes por una línea ajena.
    */
   private async resolveCustomerSmsCreds(tenantId: string): Promise<{
     locationId: string;
@@ -626,7 +640,6 @@ export class AutomationsService {
         growBusinessLocationId: true,
         growBusinessApiKey: true,
         growBusinessSwitchNumber: true,
-        whiteLabel: { select: BRAND_GROW_SELECT },
       },
     });
     if (tenant?.growBusinessLocationId && tenant.growBusinessApiKey) {
@@ -636,7 +649,7 @@ export class AutomationsService {
         switchNumber: tenant.growBusinessSwitchNumber ?? null,
       };
     }
-    return brandGrowCreds(tenant?.whiteLabel);
+    return null;
   }
 
   private async renderTemplate(body: string, payload: any) {

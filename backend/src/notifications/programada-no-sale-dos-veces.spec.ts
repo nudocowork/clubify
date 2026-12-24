@@ -49,6 +49,8 @@ function entorno(sentAtInicial: Date | null = null) {
   let vecesQueSeLeyoLaLista = 0;
 
   const prisma: any = {
+    // El negocio está activo: si no, el freno de suspendidos no deja enviar.
+    tenant: { findUnique: async () => ({ status: 'ACTIVE' }) },
     notification: {
       findMany: async () => {
         vecesQueSeLeyoLaLista += 1;

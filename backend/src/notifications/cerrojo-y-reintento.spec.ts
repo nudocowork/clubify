@@ -44,6 +44,8 @@ function entorno(opts: {
   let lecturas = 0;
 
   const prisma: any = {
+    // El negocio está activo: si no, el freno de suspendidos no deja enviar.
+    tenant: { findUnique: async () => ({ status: 'ACTIVE' }) },
     notification: {
       findMany: async () => {
         lecturas += 1;

@@ -8,6 +8,34 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
+## 2026-12-24 (269) — Ningún aviso a clientes por la línea de Clubify ni desde negocios suspendidos
+
+**El problema (visto por Javier):** salían mensajes a clientes finales que no
+debían.
+
+1. **Automatizaciones por la línea de Clubify.** `resolveCustomerSmsCreds` caía a
+   la subcuenta de la MARCA cuando el negocio no tenía conexión propia, y para
+   Clubify esa es su propia línea (`ANHzFDaLU8zKeA3nFCBk`). Extreme House
+   («sigue sumando sellos», 3 mensajes por sello: 2 WhatsApp + 1 SMS) y PRIMOR
+   (cumpleaños, «te extrañamos») mandaron ~300 en 30 días por ahí. Solo SELLEA
+   tiene conexión propia. **Ahora solo la línea propia del negocio; sin ella no
+   sale nada.** Era la «decisión pendiente» de [clubify-sms-solo-linea-propia]:
+   Javier la tomó. Candado: `automations/linea-propia.spec.ts`.
+2. **Negocios suspendidos seguían escribiendo.** Nada frenaba los envíos al
+   suspender: El Arrayán (ya fuera) mandaba cada día «Tu tarde de postres» a
+   todos; 27 suspendidos sumaban ~470 push en 14 días (Limorada 107, Master
+   Sushi 93…). **Freno único `common/negocio/negocio-suspendido.ts`** en los tres
+   puntos que despachan: `NotificationsService.despachar` (manuales,
+   programadas, internas), `RecurringNotificationsService.dispatch` y
+   `AutomationsService.executeAction` (solo acciones SEND_*; cubre reglas, crons
+   y flujos). Lo configurado NO se borra: al reactivarse vuelve a salir.
+
+**Pendiente de decidir:** `customer-order-sms.service.ts` mantiene el mismo
+respaldo de marca (SMS de estado del pedido, opt-in por negocio).
+
+Las 9 pruebas rojas de `club-caja` / `scanner-tipos` ya fallaban en `main` sin
+este cambio (comprobado en copia limpia).
+
 ## 2026-12-23 (268) — Color de los textos de las tarjetas configurable (backend + frontend + migración)
 
 **Qué:** en la edición de la tarjeta («Color de los textos») el negocio elige el

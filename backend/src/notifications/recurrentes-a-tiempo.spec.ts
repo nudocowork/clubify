@@ -61,6 +61,8 @@ function montar(
   vi.spyOn(svc.logger, 'warn').mockImplementation(() => undefined);
   const notifs: any[] = [];
   svc.prisma = {
+    // El negocio está activo: si no, el freno de suspendidos no deja enviar.
+    tenant: { findUnique: async () => ({ status: 'ACTIVE' }) },
     recurringNotification: {
       findMany: vi.fn(async () => schedules),
       updateMany: vi.fn(async () => ({ count: 1 })),

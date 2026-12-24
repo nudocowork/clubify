@@ -1,3 +1,4 @@
+import { negocioSuspendido, type PrismaParaSuspension } from '../common/negocio/negocio-suspendido';
 import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../common/prisma/prisma.service';
@@ -326,6 +327,12 @@ export class RecurringNotificationsService {
     body: string;
     segment: any;
   }) {
+    // Negocio suspendido: la recurrente queda configurada pero no sale. Antes
+    // El Arrayán, ya fuera, mandaba cada día «Tu tarde de postres» a todos.
+    if (await negocioSuspendido(this.prisma as unknown as PrismaParaSuspension, s.tenantId)) {
+      this.logger.warn(`Recurrente ${s.id} no enviada: el negocio ${s.tenantId} está suspendido`);
+      return;
+    }
     // Notification PRIMERO (broadcast: customerId null → la ve todo el tenant):
     // así el pase Apple, al re-armarse en el push, ya lee este texto en
     // lastMessage. Stats se actualizan después con los conteos reales.

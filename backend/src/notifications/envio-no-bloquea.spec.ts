@@ -34,6 +34,8 @@ function servicio(nPases: number, msPorPush = 20) {
   let creada: any = null;
 
   const prisma: any = {
+    // El negocio está activo: si no, el freno de suspendidos no deja enviar.
+    tenant: { findUnique: async () => ({ status: 'ACTIVE' }) },
     pass: {
       findMany: async () => passes,
       update: async ({ where }: any) => {
