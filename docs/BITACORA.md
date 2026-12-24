@@ -8,7 +8,7 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
-## 2026-12-24 (271) — Aviso de cita al negocio con formato de agenda (SIN DESPLEGAR)
+## 2026-12-24 (271) — Aviso de cita al negocio con formato de agenda (DESPLEGADO: migración + backend + frontend)
 
 **Pedido (Javier):** que el aviso de reserva le llegue al negocio así (ejemplo
 de PRIMOR): `📋 AGENDA <MARCA> — <fecha>` y la ficha numerada con hora,
