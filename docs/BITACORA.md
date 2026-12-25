@@ -8,7 +8,7 @@
 > haz push. Aunque no hayas terminado.** Una entrada corta hoy vale más que una
 > completa dentro de tres días.
 
-## 2026-12-24 (272) — Profesionales editables y Agenda por profesional (solo frontend, SIN DESPLEGAR)
+## 2026-12-24 (272) — Profesionales editables y Agenda por profesional (solo frontend, DESPLEGADO)
 
 **Pedido (Javier):** poder editar al profesional (nombre, servicios, horarios)
 y que la Agenda se clasifique y filtre por profesional «para evitar confusiones».
